@@ -82,6 +82,7 @@ const HANDLERS: Record<string, () => Promise<Handler>> = {
   stopSync: async () => (await import("~/server/admin")).stopSync,
   restartSync: async () => (await import("~/server/admin")).restartSync,
   rebuildIndex: async () => (await import("~/server/admin")).rebuildIndex,
+  compactDatabase: async () => (await import("~/server/admin")).compactDatabase,
   reauth: async () => (await import("~/server/admin")).reauth,
 
   // ---- Setup wizard ----

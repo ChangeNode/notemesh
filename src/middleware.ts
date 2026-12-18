@@ -1,6 +1,7 @@
 import { createMiddleware } from "@solidjs/start/middleware";
 import { ensureSyncStarted } from "./server/sync";
 import { ensureIndexerStarted } from "./server/vault/indexer";
+import { ensureMaintenanceScheduled } from "./server/maintenance";
 import { discoveryEndpoint } from "./server/discovery";
 import { pageAccess } from "./server/pages";
 import { announceResetFlow } from "./server/reset";
@@ -68,6 +69,8 @@ export default createMiddleware({
       // a full-vault scan.
       ensureSyncStarted();
       ensureIndexerStarted();
+      // The daily sweep of expired auth rows (#3).
+      ensureMaintenanceScheduled();
       // Prints the reset PIN on the first request after a boot, when armed.
       announceResetFlow();
 

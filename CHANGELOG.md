@@ -98,6 +98,14 @@ entry needing your attention cannot get lost among routine ones.
   The Status tab, the assistant's alerts and `get_vault_info` state the values
   in force.
 
+- **The database stays compact, and shows its size** (#3). The **Settings**
+  tab has a new **Database** section: the size of `app.sqlite`, how much of it
+  is free space, and row counts for the index and sign-in tables. Expired
+  sessions and tokens are cleared daily. Each index rebuild now merges the
+  full-text index afterwards instead of leaving it fragmented. **Compact
+  Database** returns free space to the volume; it is refused if the disk is
+  too full to do it safely.
+
 ## 1.3.1 — 2026-10-29
 
 **Taking this update:** redeploy. Nothing else.

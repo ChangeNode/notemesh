@@ -173,6 +173,7 @@ export async function getSettingsPage() {
     gitBranch: getSetting("git_branch") ?? "main",
     gitDebounceSeconds: Number(getSetting("git_debounce_seconds")) || 5,
     gitPullSeconds: Number(getSetting("git_pull_seconds")) || 30,
+    database: (await import("./maintenance")).databaseStats(),
   };
 }
 
@@ -330,6 +331,13 @@ export async function restartSync() {
   await new Promise((r) => setTimeout(r, 1_000));
   sup.resetAndStart();
   return { ok: true };
+}
+
+export async function compactDatabase() {
+  "use server";
+  await requireAdmin();
+  const { compactDatabase } = await import("./maintenance");
+  return { ok: true, ...compactDatabase() };
 }
 
 export async function rebuildIndex() {

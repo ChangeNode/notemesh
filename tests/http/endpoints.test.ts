@@ -64,6 +64,7 @@ const PROTECTED_RPC = [
   "stopSync",
   "restartSync",
   "rebuildIndex",
+  "compactDatabase",
   "reauth",
 ];
 

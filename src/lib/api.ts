@@ -102,6 +102,7 @@ export const api = {
   stopSync: (() => call("stopSync")) as P<typeof Admin.stopSync>,
   restartSync: (() => call("restartSync")) as P<typeof Admin.restartSync>,
   rebuildIndex: (() => call("rebuildIndex")) as P<typeof Admin.rebuildIndex>,
+  compactDatabase: (() => call("compactDatabase")) as P<typeof Admin.compactDatabase>,
   reauth: ((input: { email?: string; password?: string; mfa?: string }) =>
     call("reauth", [input])) as P<typeof Admin.reauth>,
 

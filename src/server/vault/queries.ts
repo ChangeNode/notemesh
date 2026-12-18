@@ -270,9 +270,10 @@ export function vaultInfo() {
 // while git waits for a debounce and then a commit.
 function syncNote(): string {
   const immediate = "Writes land in this server's vault immediately";
-  return getSetting("sync_backend") === "git"
-    ? `${immediate}; they reach your other devices after the next commit and push, not instantly.`
-    : `${immediate}; propagation to other devices is via Obsidian Sync and is not instant.`;
+  const backend = getSetting("sync_backend");
+  if (backend === "git") return `${immediate}; they reach your other devices after the next commit and push, not instantly.`;
+  if (backend === "rclone") return `${immediate}; they reach your cloud storage on the next rclone sync, within about a minute.`;
+  return `${immediate}; propagation to other devices is via Obsidian Sync and is not instant.`;
 }
 
 // Both paths answer with the index's two definitions — body-only words, and

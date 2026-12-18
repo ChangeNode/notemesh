@@ -69,6 +69,20 @@ entry needing your attention cannot get lost among routine ones.
   With these the server offers 38 tools covering notes, attachments, daily
   notes, search, properties, tasks, links and tags.
 
+- **Sync with cloud storage you already use** (#30). A third way to connect
+  the vault, beside Obsidian Sync and git: a folder in Dropbox, OneDrive, an
+  S3-compatible bucket, Backblaze B2, WebDAV or SFTP, kept in step by rclone
+  bisync. Key-based providers have a form in the setup wizard; Dropbox,
+  OneDrive and the rest are set up with `rclone config` on your own computer
+  and pasted in. See **Cloud storage vaults** in the README, including why
+  iCloud Drive is not supported. This changes nothing for an existing
+  instance: the backend is chosen once, at setup.
+
+- **Status tab: credentials for git, too.** When a git host rejected the
+  token, the Status tab used to show the Obsidian sign-in form, which could
+  not fix it. It now offers **Update credentials**, which reopens the setup
+  step with the vault in place. Cloud storage uses the same.
+
 ### Changed
 
 - **claude.ai connectors stop asking to reconnect** (#68). Four causes on the

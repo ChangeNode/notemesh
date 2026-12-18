@@ -57,6 +57,18 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # The rclone backend's tests use a fake binary, except one that runs real
+      # bisync between two local folders, so a flag rclone does not accept
+      # fails here rather than on a deployment. The same release and checksum
+      # the Dockerfile pins.
+      - name: Install rclone for the bisync test
+        run: |
+          zip=rclone-v1.76.1-linux-amd64.zip
+          curl -fsSLo "/tmp/$zip" "https://downloads.rclone.org/v1.76.1/$zip"
+          echo "76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31  /tmp/$zip" | sha256sum -c -
+          unzip -q "/tmp/$zip" -d /tmp/rclone
+          echo "RCLONE_REAL_BIN=/tmp/rclone/rclone-v1.76.1-linux-amd64/rclone" >> "$GITHUB_ENV"
+
       - name: Test
         run: pnpm test
 

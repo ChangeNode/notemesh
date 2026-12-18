@@ -173,6 +173,7 @@ export async function getSettingsPage() {
     gitBranch: getSetting("git_branch") ?? "main",
     gitDebounceSeconds: Number(getSetting("git_debounce_seconds")) || 5,
     gitPullSeconds: Number(getSetting("git_pull_seconds")) || 30,
+    rcloneRemote: getSetting("rclone_remote") ?? "",
     database: (await import("./maintenance")).databaseStats(),
   };
 }
@@ -331,6 +332,21 @@ export async function restartSync() {
   await new Promise((r) => setTimeout(r, 1_000));
   sup.resetAndStart();
   return { ok: true };
+}
+
+/**
+ * Bring a locked-out rclone bisync back: "resync" copies both sides to each
+ * other and deletes nothing; "force" applies a large deletion bisync's safety
+ * check stopped. Only for the rclone backend.
+ */
+export async function rcloneRecover(mode: "resync" | "force") {
+  "use server";
+  const session = await requireAdmin();
+  if (syncKind() !== "rclone") return { ok: false, output: "This instance does not sync with rclone." };
+  if (mode !== "resync" && mode !== "force") return { ok: false, output: "Unknown recovery." };
+  audit("rclone.recover", { user: session.user.id, mode });
+  const { rcloneBackend } = await import("./sync/rclone");
+  return rcloneBackend().recover(mode);
 }
 
 export async function compactDatabase() {

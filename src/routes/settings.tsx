@@ -77,6 +77,19 @@ export default function Settings() {
               </small>
             </article>
 
+            <Show when={d.backend === "rclone"}>
+              <article>
+                <header>
+                  <strong>Cloud Storage Sync</strong>
+                </header>
+                <p class="muted">
+                  Syncing with <code>{d.rcloneRemote}</code> through rclone bisync, every minute and
+                  about ten seconds after the assistant writes. If the provider rejects the
+                  credentials, the Status tab offers <b>Update credentials</b>.
+                </p>
+              </article>
+            </Show>
+
             <Show when={d.backend === "git"}>
               <article>
                 <header>

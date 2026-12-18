@@ -14,16 +14,22 @@ import {authClient} from "~/lib/auth-client";
 import {RepoFooter} from "~/components/AdminShell";
 import {api} from "~/lib/api";
 // Type-only: erased at compile time, so no server module reaches the browser.
-import type {SetupStage} from "~/server/setup";
+import type {SetupStage, BackendChoice} from "~/server/setup";
 
 // Claim, choose, configure, then set the timezone. The Obsidian path splits
 // "configure" into login + vault picker, so it runs one step longer than git.
 // Before a backend is chosen the longer path is assumed, which is why the total
 // can tick down rather than up.
-function stepsFor(backend: "obsidian" | "git" | null): SetupStage[] {
-    return backend === "git"
-        ? ["admin", "backend", "git", "timezone", "notifications"]
-        : ["admin", "backend", "obsidian-login", "vault", "timezone", "notifications"];
+function stepsFor(backend: BackendChoice | null): SetupStage[] {
+    if (backend === "git" || backend === "rclone") return ["admin", "backend", backend, "timezone", "notifications"];
+    return ["admin", "backend", "obsidian-login", "vault", "timezone", "notifications"];
+}
+
+/** Where the original of the vault lives, for the finish screen. */
+function originName(backend: BackendChoice | null | undefined): string {
+    if (backend === "git") return "your git repository";
+    if (backend === "rclone") return "your cloud storage";
+    return "Obsidian Sync";
 }
 
 export default function Setup() {
@@ -59,6 +65,9 @@ export default function Setup() {
                         <Match when={s === "git"}>
                             <GitStep onDone={refetch}/>
                         </Match>
+                        <Match when={s === "rclone"}>
+                            <RcloneStep onDone={refetch}/>
+                        </Match>
                         <Match when={s === "obsidian-login"}>
                             <ObsidianStep onDone={refetch}/>
                         </Match>
@@ -92,7 +101,7 @@ export default function Setup() {
                                 </header>
                                 <p class="muted">
                                     This server's disk is a <b>copy</b>, not the original. Your notes live in{" "}
-                                    {progress()?.backend === "git" ? "your git repository" : "Obsidian Sync"}, and
+                                    {originName(progress()?.backend)}, and
                                     everything here — the vault, the search index, the settings — is rebuilt from
                                     there. If the volume were wiped tomorrow you would redeploy, run this wizard
                                     again, and wait for the sync to finish. Nothing is lost that isn't already
@@ -351,9 +360,9 @@ function AdminStep(props: { onDone: () => void }) {
 }
 
 function BackendStep(props: { onDone: () => void }) {
-    const [busy, setBusy] = createSignal<"obsidian" | "git" | null>(null);
+    const [busy, setBusy] = createSignal<BackendChoice | null>(null);
 
-    async function choose(kind: "obsidian" | "git") {
+    async function choose(kind: BackendChoice) {
         setBusy(kind);
         await api.setupChooseBackend(kind);
         setBusy(null);
@@ -404,6 +413,205 @@ function BackendStep(props: { onDone: () => void }) {
                     Use a Git Repo
                 </button>
             </article>
+
+            <article class="choice">
+                <header>
+                    <strong>Cloud storage (rclone)</strong>
+                </header>
+                <p class="muted">
+                    A folder you already keep in <b>Dropbox</b>, <b>OneDrive</b>, an S3-compatible bucket
+                    (AWS, Cloudflare R2, Backblaze B2), WebDAV (Nextcloud) or SFTP, kept in step by rclone.
+                    No subscription and no git. Changed-on-both-sides files are kept as numbered copies.
+                    iCloud Drive is not supported.
+                </p>
+                <button
+                    class="secondary"
+                    aria-busy={busy() === "rclone"}
+                    disabled={busy() !== null}
+                    onClick={() => choose("rclone")}
+                >
+                    Use Cloud Storage
+                </button>
+            </article>
+        </article>
+    );
+}
+
+type RcloneProvider = "s3" | "b2" | "webdav" | "sftp";
+
+/**
+ * Two ways in. A form for the key-based providers, which needs nothing but
+ * the keys; and a pasted rclone.conf for everything else, Dropbox and
+ * OneDrive among them, whose sign-in needs a browser this server does not
+ * have — so it is done once with `rclone config` on the operator's own
+ * machine, and the result pasted here.
+ */
+function RcloneStep(props: { onDone: () => void }) {
+    const [mode, setMode] = createSignal<"form" | "paste">("form");
+    const [provider, setProvider] = createSignal<RcloneProvider>("s3");
+    const [f, setF] = createSignal<Record<string, string>>({s3Provider: "Cloudflare", vendor: "nextcloud"});
+    const [config, setConfig] = createSignal("");
+    const [remoteName, setRemoteName] = createSignal("");
+    const [folder, setFolder] = createSignal("");
+    const [error, setError] = createSignal<string | null>(null);
+    const [busy, setBusy] = createSignal(false);
+
+    const field = (k: string) => f()[k] ?? "";
+    const set = (k: string) => (e: { currentTarget: HTMLInputElement | HTMLSelectElement }) =>
+        setF({...f(), [k]: e.currentTarget.value});
+
+    // The remote names in a pasted config, so the operator picks one rather than retyping it.
+    const pastedNames = () => [...config().matchAll(/^\s*\[([^\]]+)\]\s*$/gm)].map((m) => m[1].trim());
+
+    async function submit(e: Event) {
+        e.preventDefault();
+        setError(null);
+        setBusy(true);
+        const v = f();
+        const res = await api
+            .setupRclone(
+                mode() === "form"
+                    ? {
+                        mode: "form",
+                        folder: folder(),
+                        fields: {
+                            provider: provider(),
+                            s3Provider: v.s3Provider,
+                            endpoint: v.endpoint,
+                            region: v.region,
+                            accessKeyId: v.accessKeyId,
+                            secretAccessKey: v.secretAccessKey,
+                            account: v.account,
+                            key: v.key,
+                            url: v.url,
+                            vendor: v.vendor,
+                            user: v.user,
+                            password: v.password,
+                            host: v.host,
+                            port: v.port ? Number(v.port) : undefined,
+                        },
+                    }
+                    : {mode: "paste", config: config(), remoteName: remoteName() || pastedNames()[0] || "", folder: folder()},
+            )
+            .catch((err: unknown) => ({ok: false, message: err instanceof Error ? err.message : String(err)}));
+        setBusy(false);
+        if (!res.ok) {
+            setError(res.message ?? "Could not link the remote.");
+            return;
+        }
+        props.onDone();
+    }
+
+    const input = (id: string, label: string, type = "text", placeholder = "") => (
+        <>
+            <label for={`rc-${id}`}>{label}</label>
+            <input id={`rc-${id}`} type={type} required={!["region", "endpoint", "port"].includes(id)}
+                   placeholder={placeholder} value={field(id)} onInput={set(id)}
+                   autocomplete={type === "password" ? "new-password" : "off"}/>
+        </>
+    );
+
+    return (
+        <article>
+            <header>
+                <strong>Link your cloud storage</strong>
+            </header>
+            <p class="muted">
+                NoteMesh keeps a copy of one folder in step with the folder in your storage, both ways. The
+                credentials are stored encrypted on this server. The folder here should start empty; the
+                first sync copies your vault down.
+            </p>
+            <div role="group">
+                <button class={mode() === "form" ? "" : "outline"} onClick={() => setMode("form")}>
+                    Keys (S3, B2, WebDAV, SFTP)
+                </button>
+                <button class={mode() === "paste" ? "" : "outline"} onClick={() => setMode("paste")}>
+                    Paste a config (Dropbox, OneDrive, …)
+                </button>
+            </div>
+            <form onSubmit={submit}>
+                <Show when={mode() === "form"} fallback={
+                    <>
+                        <label for="rc-config">rclone.conf</label>
+                        <textarea id="rc-config" rows={8} required spellcheck={false}
+                                  placeholder={"[dropbox]\ntype = dropbox\ntoken = {...}"}
+                                  value={config()} onInput={(e) => setConfig(e.currentTarget.value)}/>
+                        <small class="muted">
+                            On your own computer, install rclone and run <code>rclone config</code>; choose
+                            Dropbox, OneDrive or any other provider and sign in when the browser opens. Then
+                            paste the file <code>rclone config file</code> prints the location of. Paste only
+                            the remote you need if the file holds others.
+                        </small>
+                        <Show when={pastedNames().length > 1}>
+                            <label for="rc-name">Remote</label>
+                            <select id="rc-name" value={remoteName() || pastedNames()[0]}
+                                    onChange={(e) => setRemoteName(e.currentTarget.value)}>
+                                <For each={pastedNames()}>{(n) => <option value={n}>{n}</option>}</For>
+                            </select>
+                        </Show>
+                    </>
+                }>
+                    <label for="rc-provider">Provider</label>
+                    <select id="rc-provider" value={provider()}
+                            onChange={(e) => setProvider(e.currentTarget.value as RcloneProvider)}>
+                        <option value="s3">S3-compatible (AWS, Cloudflare R2, Wasabi, MinIO…)</option>
+                        <option value="b2">Backblaze B2</option>
+                        <option value="webdav">WebDAV (Nextcloud, ownCloud, Fastmail…)</option>
+                        <option value="sftp">SFTP</option>
+                    </select>
+                    <Switch>
+                        <Match when={provider() === "s3"}>
+                            <label for="rc-s3Provider">Service</label>
+                            <select id="rc-s3Provider" value={field("s3Provider")} onChange={set("s3Provider")}>
+                                <For each={["Cloudflare", "AWS", "Wasabi", "Minio", "DigitalOcean", "Scaleway", "IDrive", "Storj", "Linode", "Other"]}>
+                                    {(p) => <option value={p}>{p}</option>}
+                                </For>
+                            </select>
+                            {input("endpoint", "Endpoint (not needed for AWS)", "url", "https://<account>.r2.cloudflarestorage.com")}
+                            {input("region", "Region (if the service asks for one)", "text", "auto")}
+                            {input("accessKeyId", "Access key ID")}
+                            {input("secretAccessKey", "Secret access key", "password")}
+                        </Match>
+                        <Match when={provider() === "b2"}>
+                            {input("account", "Application key ID")}
+                            {input("key", "Application key", "password")}
+                        </Match>
+                        <Match when={provider() === "webdav"}>
+                            {input("url", "WebDAV URL", "url", "https://cloud.example.com/remote.php/dav/files/you")}
+                            <label for="rc-vendor">Server</label>
+                            <select id="rc-vendor" value={field("vendor")} onChange={set("vendor")}>
+                                <option value="nextcloud">Nextcloud</option>
+                                <option value="owncloud">ownCloud</option>
+                                <option value="fastmail">Fastmail</option>
+                                <option value="sharepoint">SharePoint</option>
+                                <option value="other">Other</option>
+                            </select>
+                            {input("user", "Username")}
+                            {input("password", "Password (an app password, where the service offers one)", "password")}
+                        </Match>
+                        <Match when={provider() === "sftp"}>
+                            {input("host", "Host", "text", "files.example.com")}
+                            {input("port", "Port (default 22)", "number")}
+                            {input("user", "Username")}
+                            {input("password", "Password", "password")}
+                        </Match>
+                    </Switch>
+                </Show>
+                <label for="rc-folder">Folder</label>
+                <input id="rc-folder" type="text" required
+                       placeholder={mode() === "form" && provider() !== "webdav" && provider() !== "sftp" ? "bucket/Obsidian/MyVault" : "Obsidian/MyVault"}
+                       value={folder()} onInput={(e) => setFolder(e.currentTarget.value)}/>
+                <small class="muted">
+                    The vault's folder inside the remote. For a bucket store, start with the bucket name.
+                    It is created if it does not exist.
+                </small>
+                <Show when={error()}>
+                    <p class="error">{error()}</p>
+                </Show>
+                <button type="submit" aria-busy={busy()} disabled={busy()}>
+                    {busy() ? "Checking the remote…" : "Link Storage & Start Sync"}
+                </button>
+            </form>
         </article>
     );
 }

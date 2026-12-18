@@ -116,7 +116,7 @@ const P = ALERT_PREFIX;
  */
 export function alertsFrom(s: AlertSnapshot): Alert[] {
   const out: Alert[] = [];
-  const which = s.sync.kind === "git" ? "git" : "Obsidian";
+  const which = s.sync.kind === "git" ? "git" : s.sync.kind === "rclone" ? "cloud storage" : "Obsidian";
 
   if (s.sync.state === "needs-reauth") {
     out.push({
@@ -148,6 +148,14 @@ export function alertsFrom(s: AlertSnapshot): Alert[] {
         text: `${P} sync is failing and retrying (about ${attempts} attempts). Notes written here are durable but not yet syncing.`,
       });
     }
+  }
+  if (s.sync.state === "needs-resync") {
+    out.push({
+      level: "error",
+      text:
+        `${P} sync is paused: rclone stopped to protect the files and needs a decision on the Status tab. ` +
+        `Notes written here are durable but will not reach other devices until then.`,
+    });
   }
   if (s.sync.state === "needs-setup" || !s.vaultConfigured) {
     out.push({ level: "error", text: `${P} no vault is linked. Finish setup on the dashboard before writing.` });

@@ -93,7 +93,7 @@ Railway workspace → **Settings → Templates → New Template**.
    caps at 5 GB. The README tells deployers to allow two to three times their
    vault, and the setup wizard's final screen asks them to add a Railway disk
    monitor. Neither is about protecting notes — the disk is a copy of Obsidian
-   Sync or their git remote — but a full disk stops writes and sync until
+   Sync, their git remote or their cloud storage — but a full disk stops writes and sync until
    someone notices.
 3. **Set the variable.** Only this one — the goal is that a deployer never
    opens this panel:
@@ -316,10 +316,11 @@ like any other edit.
 
 ## What you need
 
-- **A way for the vault to reach the server** — either an Obsidian Sync
-  subscription, or a git repository holding your vault (any HTTPS remote:
-  GitHub, GitLab, Gitea, self-hosted). You choose during setup, and it can't be
-  changed afterwards without starting over.
+- **A way for the vault to reach the server** — an Obsidian Sync
+  subscription, a git repository holding your vault (any HTTPS remote: GitHub,
+  GitLab, Gitea, self-hosted), or a vault folder in cloud storage (Dropbox,
+  OneDrive, S3, B2, WebDAV or SFTP, through rclone; not iCloud). You choose
+  during setup, and it can't be changed afterwards without starting over.
 - **A Railway account.** The instance runs continuously, so it is not free.
 - Five minutes, and the willingness to finish the setup in one sitting — see
   [the claim window](#the-30-minute-claim-window).

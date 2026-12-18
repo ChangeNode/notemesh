@@ -14,8 +14,10 @@ one memory shared across all your agents).
 NoteMesh is a self-hosted MCP server for your Obsidian vault. It joins your vault
 as another sync client — either through [Obsidian
 Sync](https://obsidian.md/sync) using Obsidian's official [headless sync
-client](https://github.com/obsidianmd/obsidian-headless), or through **any git
-remote** — so the server keeps a live, continuously-updating copy of your notes.
+client](https://github.com/obsidianmd/obsidian-headless), through **any git
+remote**, or through **cloud storage you already use** (Dropbox, OneDrive, S3,
+B2, WebDAV, SFTP, via rclone) — so the server keeps a live, continuously-updating
+copy of your notes.
 It then exposes that vault over
 the [Model Context Protocol](https://modelcontextprotocol.io), so MCP clients
 (Claude, Codex, ChatGPT, MCP Inspector, …) can search, read, and edit your notes.
@@ -26,8 +28,8 @@ Deploy it to [Railway](https://railway.com) and it's a private, single-user
 server that only you can connect to.
 
 **Requirements:** a place to run it, plus one way for the vault to reach the
-server — either an Obsidian Sync subscription or a git repository holding your
-vault. You pick which during setup.
+server — an Obsidian Sync subscription, a git repository holding your vault, or
+a folder in cloud storage. You pick which during setup.
 
 With the git backend every change an assistant makes lands as its own commit,
 authored as `notemesh`, so `git log --author=notemesh` shows you exactly what it
@@ -195,6 +197,61 @@ what follows is the same thing for reference.
 - **Anything with a bearer token** — create an API key on the **Setup** tab and
   send it as `Authorization: Bearer <key>` (or `x-api-key: <key>`).
 
+## Cloud storage vaults (rclone)
+
+Pick **Cloud storage** during setup to sync with a vault folder you already keep
+in Dropbox, OneDrive, an S3-compatible bucket (AWS, Cloudflare R2, Wasabi,
+MinIO), Backblaze B2, WebDAV (Nextcloud, ownCloud) or SFTP — no subscription and
+no git. The server runs [rclone bisync](https://rclone.org/bisync/) between its
+copy and that folder.
+
+There are two ways to give it access:
+
+- **Keys** — a form for the providers that sign in with a key or password: S3,
+  B2, WebDAV and SFTP. Nothing expires and nothing needs a browser.
+- **Paste a config** — for everything else, Dropbox and OneDrive included.
+  Their sign-in opens a browser, which this server does not have, so do it once
+  on your own computer: install rclone, run `rclone config`, add the remote
+  and sign in, then paste the file `rclone config file` names into the
+  wizard. Any of rclone's 70-odd providers works this way.
+
+Both are stored AES-256-GCM encrypted. rclone needs the config as a file while
+it runs, and rewrites it when it renews a Dropbox or OneDrive token, so it is
+written to `/data/rclone/rclone.conf` (mode 0600) for each run and the renewed
+token is encrypted back into the database afterwards. Remotes that point at the
+server's own disk (rclone's `local` type) are refused.
+
+How it behaves:
+
+- **Writes land on disk immediately** and reach the remote on the next run:
+  about ten seconds after the assistant stops writing, and every minute in any
+  case for changes from your other devices.
+- **Conflicts keep both versions.** When the same note changed on both sides
+  between runs, the newer version keeps its name and the other is saved beside
+  it as `Note.conflict1.md`, on both sides. The Status tab lists it, and your
+  assistant is told.
+- **Per-device clutter stays behind.** `.obsidian/workspace*.json`,
+  `.obsidian/cache`, `.trash` and `.DS_Store` are not synced; the rest of
+  `.obsidian`, which `daily_note` reads, is.
+- **bisync can pause itself.** If its record of the last run is lost, or a
+  run would delete more than half the files on one side — how a dropped
+  connection or a renamed top folder looks — it stops rather than guess. The
+  Status tab then offers **Resync**, which copies each side to the other and
+  deletes nothing, or **Apply deletions**, for when you meant it. Its record
+  is kept on the volume, so a redeploy does not cause this.
+- **Credentials that stop working** (a revoked key, an expired sign-in) pause
+  sync with **Update credentials** on the Status tab, which reopens the setup
+  step with your vault in place.
+
+If you prefer rclone's own tools, `railway ssh` opens a shell in the running
+container, where `rclone --config /data/rclone/rclone.conf …` works against
+the same configuration.
+
+**iCloud Drive is not supported, by design.** rclone's iCloud backend is
+experimental, accepts only your full Apple ID password (not an app-specific
+one), and needs an interactive sign-in again every 30 days — so the server
+would hold the key to your whole Apple account and still stop syncing monthly.
+
 ## How writes propagate (read this before testing)
 
 The server keeps **its own replica** of your vault at `$DATA_DIR/vault`. MCP
@@ -257,8 +314,8 @@ The Railway template keeps building from this repository's `Dockerfile`, and
 its update flow is unchanged; the image is for pinning an exact version, for
 Railway's deploy-from-image option, for any other Docker host, and for the
 registry listings. It is the same image CI builds and checks on every push:
-`tini` as PID 1, the server running as the unprivileged `node` user, git and
-git-lfs and the Obsidian CLI included. It needs a volume at `/data` and an
+`tini` as PID 1, the server running as the unprivileged `node` user, git,
+git-lfs, rclone and the Obsidian CLI included. It needs a volume at `/data` and an
 `ENCRYPTION_KEY`; `BASE_URL` is the public origin the server is reached at.
 
 ```bash
@@ -304,7 +361,9 @@ the log, and the default applies.
 - Credentials stored depend on the backend. Obsidian Sync needs your **account
   password**, because the sync client re-authenticates with it. Git needs only a
   **scoped access token** for one repository, which you can revoke without
-  touching anything else. Both are AES-256-GCM encrypted at rest.
+  touching anything else. Cloud storage needs the provider's key, or rclone's
+  token for Dropbox and OneDrive, which you can revoke at the provider. All
+  are AES-256-GCM encrypted at rest.
 - Single-user: exactly one admin account. Sign-up is open only while the
   instance is unclaimed **and** the process has been up for less than 30
   minutes; after that the server locks down and a restart is required to

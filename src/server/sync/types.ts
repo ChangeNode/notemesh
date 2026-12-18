@@ -2,14 +2,15 @@
 // files as far as the indexer and the MCP tools are concerned — they import
 // nothing from here — so how those files arrive is entirely a backend concern.
 
-export type SyncKind = "obsidian" | "git";
+export type SyncKind = "obsidian" | "git" | "rclone";
 
 export type SyncState =
   | "stopped"
   | "running"
   | "backoff" // failed, waiting to retry
   | "needs-reauth" // credentials rejected; won't retry until re-authenticated
-  | "needs-setup"; // the vault was never linked, or its link is gone
+  | "needs-setup" // the vault was never linked, or its link is gone
+  | "needs-resync"; // rclone bisync locked itself out; runs again only after a resync
 
 export interface LogLine {
   ts: number;
@@ -47,7 +48,7 @@ export interface SyncStatus {
   lastActivityAt: number | null;
   restartCount: number;
   activity: SyncActivity & { active: boolean };
-  /** git only: the most recent conflicts, each handled by writing a conflicted copy. */
+  /** git and rclone: the most recent conflicts, each handled by writing a conflicted copy. */
   conflicts?: ConflictRecord[];
 }
 

@@ -37,6 +37,7 @@ const PUBLIC_RPC = [
   "getClaimState",
   "setupChooseBackend",
   "setupGitRepo",
+  "setupRclone",
   "setupObsidianLogin",
   "setupListVaults",
   "setupConfigureVault",
@@ -65,6 +66,7 @@ const PROTECTED_RPC = [
   "restartSync",
   "rebuildIndex",
   "compactDatabase",
+  "rcloneRecover",
   "reauth",
 ];
 

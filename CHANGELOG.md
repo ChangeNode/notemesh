@@ -44,6 +44,25 @@ Two labels appear inside entries:
 If a release is quiet, that is the information. The intent is that the rare
 entry needing your attention cannot get lost among routine ones.
 
+## Unreleased
+
+**Taking this update:** redeploy. Nothing else.
+
+### Fixed
+
+- **Security** — dependency overrides raised to clear 42 of the 47 advisories
+  `pnpm audit --prod` reported since 1.3.1 (2 critical, 24 high). Only Hono
+  and its Node adapter reach the running server: the MCP SDK's HTTP transport
+  uses the adapter to convert each `/api/mcp` request. None of their advisories
+  apply to that use (no Hono router, mounts, CSRF middleware or WebSocket
+  upgrades), but both ship in the image, so they move to 4.13.27 and 2.1.13.
+  The critical and high advisories — Vite's dev server, node-tar, and
+  cross-spawn on Windows — are in build tooling and never run in the server.
+  node-tar moves a major, to 8; only nitro's build-time file tracer reaches
+  it, and the build and every test pass. The five left are moderate advisories
+  in `glob` and `minimatch`, also build tooling, fixed only in new majors that
+  vinxi does not accept.
+
 ## 1.3.1 — 2026-10-29
 
 **Taking this update:** redeploy. Nothing else.

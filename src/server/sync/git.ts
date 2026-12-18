@@ -115,6 +115,13 @@ class GitBackend implements SyncBackend {
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
   private pushDeadline: number | null = null;
   private busy = false;
+  // Start-up work in flight (the commit-time scan before the first cycle).
+  // Counted, because a restart can begin while the last start's is still out.
+  private starting = 0;
+  // Bumped by stop(). Work that start() deferred checks it, so a stop always
+  // wins: nothing a stopped backend scheduled runs git afterwards, in this
+  // vault or, should the data directory change, in another one.
+  private generation = 0;
   private pending: { tool: string; path: string }[] = [];
   private counts = { downloaded: 0, uploaded: 0, deleted: 0, startedAt: null as number | null, lastEventAt: null as number | null };
 
@@ -154,11 +161,17 @@ class GitBackend implements SyncBackend {
     // Commit times first, so the index a boot rebuilds carries them; then pull
     // promptly so the model isn't reading a stale vault, then on the
     // configured interval.
-    void this.refreshTimes().finally(() => void this.cycle("startup"));
+    const generation = this.generation;
+    this.starting += 1;
+    void this.refreshTimes().finally(() => {
+      this.starting -= 1;
+      if (generation === this.generation) void this.cycle("startup");
+    });
     this.pullTimer = setInterval(() => void this.cycle("poll"), pullMs());
   }
 
   stop() {
+    this.generation += 1;
     if (this.pullTimer) clearInterval(this.pullTimer);
     if (this.pushTimer) clearTimeout(this.pushTimer);
     this.pullTimer = null;
@@ -212,7 +225,7 @@ class GitBackend implements SyncBackend {
       startedAt: this.startedAt,
       lastActivityAt: this.lastActivityAt,
       restartCount: this.restartCount,
-      activity: { ...a, active: this.busy },
+      activity: { ...a, active: this.busy || this.starting > 0 },
       conflicts: this.conflicts.length ? [...this.conflicts] : undefined,
     };
   }

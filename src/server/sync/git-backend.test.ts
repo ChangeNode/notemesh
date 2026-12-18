@@ -302,3 +302,24 @@ describe("modification times", () => {
     expect(Date.parse(old.modified)).toBeGreaterThanOrEqual(before - 1000);
   });
 });
+
+describe("stopping", () => {
+  // start() scans commit times before its first cycle. A stop in that window
+  // must cancel the cycle: otherwise it runs git after the stop, which raced
+  // the clone of a relinked vault (and, in the conformance suite, the next
+  // test's clone, as "Clone succeeded, but checkout failed").
+  it("a stop during start-up cancels the first cycle, and start-up counts as active", async () => {
+    const { backend, vault } = await configuredBackend();
+    write(device, "Notes/Later.md", "# Later\n");
+    commitAll(device, "device: later");
+    git(device, "push", "-q");
+
+    backend.start();
+    expect(backend.status().activity.active).toBe(true);
+    backend.stop();
+    await vi.waitFor(() => expect(backend.status().activity.active).toBe(false));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(backend.status().activity.active).toBe(false);
+    expect(fs.existsSync(path.join(vault, "Notes/Later.md"))).toBe(false);
+  });
+});

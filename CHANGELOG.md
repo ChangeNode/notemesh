@@ -130,6 +130,13 @@ entry needing your attention cannot get lost among routine ones.
 
 ### Fixed
 
+- **git: stopping sync during start-up really stops it.** A stop that came
+  while the backend was still reading commit times let the first sync run
+  anyway, after the stop. Relinking a vault stops sync and then clones, so the
+  late run could collide with the clone ("Clone succeeded, but checkout
+  failed"). The Status tab also showed the backend idle during that start-up
+  work; it now shows it busy.
+
 - **Security** — dependency overrides raised to clear 42 of the 47 advisories
   `pnpm audit --prod` reported since 1.3.1 (2 critical, 24 high). Only Hono
   and its Node adapter reach the running server: the MCP SDK's HTTP transport

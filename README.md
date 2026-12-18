@@ -284,6 +284,17 @@ something the model can see — MCP clients do not fetch links out of tool
 results. Reading a JPEG as
 text previously produced a 12 MB response of replacement characters.
 
+## Optional settings
+
+Nothing here needs setting. Each is an environment variable on the service
+(Railway: **Variables**), read at boot, with a default that suits a personal
+vault. A value that is not a whole number in range is ignored with a warning in
+the log, and the default applies.
+
+| Variable | Default | Range | What it does |
+| --- | --- | --- | --- |
+| `ACCESS_TOKEN_TTL_SECONDS` | `604800` (7 days) | 300 – 1209600 | Lifetime of an OAuth access token. Revoking a connector ends its access on the next request regardless. |
+
 ## Security model
 
 - Credentials stored depend on the backend. Obsidian Sync needs your **account
@@ -304,6 +315,10 @@ text previously produced a 12 MB response of replacement characters.
   opt-in setting on top of that.
 - Path traversal, symlinks, and the `.obsidian` config directory are blocked
   from all MCP file operations.
+- OAuth access tokens last a week (`ACCESS_TOKEN_TTL_SECONDS`), refresh tokens
+  thirty days. Expiry is not what ends a revoked connector's access: every
+  request checks that the client still exists, so revoking it on the **Keys**
+  tab takes effect on its next call.
 - Only *failed* authentication is throttled. A request carrying a valid API key
   or OAuth token is never rate-limited, so a busy agent is unaffected; the limit
   exists to damp anonymous probing.

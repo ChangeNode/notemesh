@@ -63,6 +63,29 @@ entry needing your attention cannot get lost among routine ones.
   in `glob` and `minimatch`, also build tooling, fixed only in new majors that
   vinxi does not accept.
 
+### Changed
+
+- **claude.ai connectors stop asking to reconnect** (#68). Four causes on the
+  server side, each a reason for a client to drop its grant:
+  - Token checks no longer make a round trip through your public address.
+    The server used to fetch its own signing keys from `BASE_URL`, out
+    through Railway's edge, tunnel or proxy and back in. A hiccup on that trip
+    answered a valid token with 401, which is what makes a client discard its
+    grant. The keys are now read in-process.
+  - Access tokens last a week instead of an hour, so there are fewer renewals
+    to go wrong. Revocation does not depend on expiry: every request checks
+    the connector still exists. `ACCESS_TOKEN_TTL_SECONDS` sets it (see
+    **Optional settings** in the README).
+  - A client on the newer 2026-07-28 protocol that opens with a probe now gets
+    an empty 400, the signal that tells it to fall back to `initialize`. The
+    previous 400 looked like a modern error, and claude.ai sometimes stopped
+    there.
+  - `/.well-known/oauth-protected-resource/api/mcp`, the address RFC 9728
+    gives for this server's metadata, returns the metadata instead of the
+    dashboard's HTML.
+
+  Existing connectors keep their one-hour tokens until they next renew.
+
 ## 1.3.1 — 2026-10-29
 
 **Taking this update:** redeploy. Nothing else.

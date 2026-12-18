@@ -46,7 +46,7 @@ async function connectAsClient(
    * completely different code, so both need covering.
    */
   bindResource = true,
-): Promise<{ clientId: string; accessToken: string }> {
+): Promise<{ clientId: string; accessToken: string; expiresIn?: number }> {
   const headers = { "Content-Type": "application/json", Origin: server.url };
 
   const reg = await (
@@ -109,10 +109,10 @@ async function connectAsClient(
         ...(bindResource ? { resource: `${server.url}/api/mcp` } : {}),
       }),
     })
-  ).json()) as { access_token?: string };
+  ).json()) as { access_token?: string; expires_in?: number };
 
   expect(token.access_token, "token exchange should succeed").toBeTruthy();
-  return { clientId: reg.client_id, accessToken: token.access_token! };
+  return { clientId: reg.client_id, accessToken: token.access_token!, expiresIn: token.expires_in };
 }
 
 function toolsList(accessToken: string) {
@@ -168,4 +168,16 @@ describe("revoking a connector that holds a JWT", () => {
     expect((await toolsList(drop.accessToken)).status).toBe(401);
     expect((await toolsList(keep.accessToken)).status).toBe(200);
   }, 60_000);
+});
+
+describe("access token lifetime", () => {
+  // A week, not Better Auth's hour (#68). Each renewal is a chance for a client
+  // to get it wrong and flag the connector; revocation does not lean on expiry,
+  // as the suite above shows.
+  it("issues week-long access tokens by default", async () => {
+    const { accessToken, expiresIn } = await connectAsClient();
+    expect(expiresIn).toBe(7 * 24 * 60 * 60);
+    const payload = JSON.parse(Buffer.from(accessToken.split(".")[1], "base64url").toString());
+    expect(payload.exp - payload.iat).toBe(7 * 24 * 60 * 60);
+  });
 });

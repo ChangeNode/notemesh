@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { detectInsecureBaseUrl, detectOriginMismatch, env } from "./env";
+import { detectInsecureBaseUrl, detectOriginMismatch, env, intSetting } from "./env";
 
 // A server that boots before it has a public domain advertises OAuth URLs
 // pointing at the wrong origin, and the failure surfaces client-side as an
@@ -199,5 +199,33 @@ describe("detects a base URL that has fallen behind the scheme it is served over
   it("fails safe on nonsense", () => {
     expect(detectInsecureBaseUrl("not a url", "https")).toBeNull();
     expect(detectInsecureBaseUrl("", "https")).toBeNull();
+  });
+});
+
+describe("intSetting", () => {
+  const NAME = "NOTEMESH_TEST_INT_SETTING";
+  const bounds = { min: 10, max: 100 };
+  afterEach(() => {
+    delete process.env[NAME];
+  });
+
+  it("returns the default when unset or blank", () => {
+    expect(intSetting(NAME, 50, bounds)).toBe(50);
+    process.env[NAME] = "   ";
+    expect(intSetting(NAME, 50, bounds)).toBe(50);
+  });
+
+  it("returns a value inside the bounds, inclusive", () => {
+    process.env[NAME] = "10";
+    expect(intSetting(NAME, 50, bounds)).toBe(10);
+    process.env[NAME] = " 100 ";
+    expect(intSetting(NAME, 50, bounds)).toBe(100);
+  });
+
+  it("falls back on anything that is not a whole number in range", () => {
+    for (const bad of ["0", "9", "101", "-20", "12.5", "1e2", "abc", "20MB", "0x20"]) {
+      process.env[NAME] = bad;
+      expect(intSetting(NAME, 50, bounds), bad).toBe(50);
+    }
   });
 });

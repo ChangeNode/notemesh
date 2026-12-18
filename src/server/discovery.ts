@@ -30,7 +30,15 @@ const OPENID = [
   "/api/auth/.well-known/openid-configuration",
 ];
 
-const PROTECTED_RESOURCE = ["/.well-known/oauth-protected-resource"];
+// RFC 9728 derives a protected resource's metadata URL the same way: for the
+// resource <base>/api/mcp, the path goes after the well-known segment. Only the
+// bare form used to be listed, so a client following the RFC got the SPA shell
+// with 200 text/html (#68). Both answer with resource <base>/api/mcp, which is
+// what the path-suffixed form requires.
+const PROTECTED_RESOURCE = [
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-protected-resource/api/mcp",
+];
 
 export function discoveryEndpoint(pathname: string): DiscoveryEndpoint {
   if (AUTH_SERVER.includes(pathname)) return "auth-server";

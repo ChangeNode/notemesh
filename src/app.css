@@ -21,6 +21,21 @@ button.danger {
   --pico-color: #fff;
 }
 
+/* A feature still in beta, beside its heading. */
+.beta {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  color: var(--pico-muted-color);
+  font-size: 0.7em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
 /* Small sync-state indicator dots. */
 .status-dot {
   display: inline-block;

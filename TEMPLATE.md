@@ -319,7 +319,7 @@ like any other edit.
 - **A way for the vault to reach the server** — an Obsidian Sync
   subscription, a git repository holding your vault (any HTTPS remote: GitHub,
   GitLab, Gitea, self-hosted), or a vault folder in cloud storage (Dropbox,
-  OneDrive, S3, B2, WebDAV or SFTP, through rclone; not iCloud). You choose
+  OneDrive, S3, B2, WebDAV or SFTP, through rclone, in beta; not iCloud). You choose
   during setup, and it can't be changed afterwards without starting over.
 - **A Railway account.** The instance runs continuously, so it is not free.
 - Five minutes, and the willingness to finish the setup in one sitting — see

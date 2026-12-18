@@ -416,13 +416,14 @@ function BackendStep(props: { onDone: () => void }) {
 
             <article class="choice">
                 <header>
-                    <strong>Cloud storage (rclone)</strong>
+                    <strong>Cloud storage (rclone)</strong> <span class="beta">Beta</span>
                 </header>
                 <p class="muted">
                     A folder you already keep in <b>Dropbox</b>, <b>OneDrive</b>, an S3-compatible bucket
                     (AWS, Cloudflare R2, Backblaze B2), WebDAV (Nextcloud) or SFTP, kept in step by rclone.
                     No subscription and no git. Changed-on-both-sides files are kept as numbered copies.
-                    iCloud Drive is not supported.
+                    iCloud Drive is not supported. In beta: keep another copy of the vault until it has
+                    run well for you.
                 </p>
                 <button
                     class="secondary"

@@ -44,7 +44,7 @@ Two labels appear inside entries:
 If a release is quiet, that is the information. The intent is that the rare
 entry needing your attention cannot get lost among routine ones.
 
-## Unreleased
+## 1.4.0 — 2026-12-18
 
 **Taking this update:** redeploy. Nothing else.
 
@@ -69,14 +69,16 @@ entry needing your attention cannot get lost among routine ones.
   With these the server offers 38 tools covering notes, attachments, daily
   notes, search, properties, tasks, links and tags.
 
-- **Sync with cloud storage you already use** (#30). A third way to connect
-  the vault, beside Obsidian Sync and git: a folder in Dropbox, OneDrive, an
+- **Sync with cloud storage you already use** (#30), in **beta**. A third
+  way to connect the vault, beside Obsidian Sync and git: a folder in Dropbox, OneDrive, an
   S3-compatible bucket, Backblaze B2, WebDAV or SFTP, kept in step by rclone
   bisync. Key-based providers have a form in the setup wizard; Dropbox,
   OneDrive and the rest are set up with `rclone config` on your own computer
   and pasted in. See **Cloud storage vaults** in the README, including why
   iCloud Drive is not supported. This changes nothing for an existing
-  instance: the backend is chosen once, at setup.
+  instance: the backend is chosen once, at setup. Beta because it has been
+  tested against real rclone but not yet against every provider; keep another
+  copy of the vault until it has run well for you.
 
 - **Status tab: credentials for git, too.** When a git host rejected the
   token, the Status tab used to show the Obsidian sign-in form, which could

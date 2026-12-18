@@ -80,7 +80,7 @@ export default function Settings() {
             <Show when={d.backend === "rclone"}>
               <article>
                 <header>
-                  <strong>Cloud Storage Sync</strong>
+                  <strong>Cloud Storage Sync</strong> <span class="beta">Beta</span>
                 </header>
                 <p class="muted">
                   Syncing with <code>{d.rcloneRemote}</code> through rclone bisync, every minute and

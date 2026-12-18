@@ -199,6 +199,11 @@ what follows is the same thing for reference.
 
 ## Cloud storage vaults (rclone)
 
+> **Beta.** CI runs real rclone bisync on every change, but between local
+> folders; not every provider has been tried. Keep another copy of the vault
+> (Obsidian on a device that syncs the same folder counts) until it has run
+> well for you, and report problems as GitHub issues.
+
 Pick **Cloud storage** during setup to sync with a vault folder you already keep
 in Dropbox, OneDrive, an S3-compatible bucket (AWS, Cloudflare R2, Wasabi,
 MinIO), Backblaze B2, WebDAV (Nextcloud, ownCloud) or SFTP — no subscription and

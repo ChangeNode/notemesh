@@ -1,5 +1,12 @@
 # NoteMesh
 
+[![Watch the NoteMesh introduction](https://img.youtube.com/vi/rnPVV98Lu2M/maxresdefault.jpg)](https://www.youtube.com/watch?v=rnPVV98Lu2M)
+
+▶ **[Watch the introduction](https://www.youtube.com/watch?v=rnPVV98Lu2M)**, or
+the [full NoteMesh playlist](https://www.youtube.com/playlist?list=PLUT1MufZhNJE)
+(six videos: setup in under five minutes, connecting Claude and ChatGPT, and
+one memory shared across all your agents).
+
 **Talk to your Obsidian vault from an AI assistant.**
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/notemesh?referralCode=changenode&utm_medium=integration&utm_source=template&utm_campaign=generic)

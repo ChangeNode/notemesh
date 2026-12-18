@@ -794,10 +794,11 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
       }),
     );
 
-    // On unless explicitly turned off, so an unset instance gets it. Both
-    // backends keep the file — Obsidian Sync in version history, git in the
-    // previous commit — so a deletion here is recoverable, which is what makes
-    // it reasonable as a default rather than something to opt into.
+    // On unless explicitly turned off, so an unset instance gets it. Obsidian
+    // Sync keeps the file in version history and git in the previous commit,
+    // so a deletion there is recoverable, which is what makes it reasonable as
+    // a default. Cloud storage keeps it only if the provider does, and the
+    // description says so rather than promise a restore.
     if (getSetting("delete_enabled") !== "false") {
       server.registerTool(
         "delete_note",
@@ -805,8 +806,9 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
           title: "Delete note",
           annotations: REMOVE,
           description:
-            "Delete a note. The deletion syncs to all devices. The file remains in the vault's " +
-            "history (Obsidian Sync version history, or the previous git commit) and can be restored.",
+            "Delete a note. The deletion syncs to all devices. With Obsidian Sync or git the file " +
+            "remains in the vault's history (version history, or the previous commit) and can be " +
+            "restored; with cloud storage only if the provider keeps versions or a trash.",
           inputSchema: { path: z.string().describe("Vault-relative path of the note to delete"), ifMatch: IF_MATCH },
         },
         safe(({ path, ifMatch }: { path: string; ifMatch?: string }) => {

@@ -16,8 +16,8 @@ as another sync client — either through [Obsidian
 Sync](https://obsidian.md/sync) using Obsidian's official [headless sync
 client](https://github.com/obsidianmd/obsidian-headless), through **any git
 remote**, or through **cloud storage you already use** (Dropbox, OneDrive, S3,
-B2, WebDAV, SFTP, via rclone) — so the server keeps a live, continuously-updating
-copy of your notes.
+B2, WebDAV, SFTP, via rclone; in beta) — so the server keeps a live,
+continuously-updating copy of your notes.
 It then exposes that vault over
 the [Model Context Protocol](https://modelcontextprotocol.io), so MCP clients
 (Claude, Codex, ChatGPT, MCP Inspector, …) can search, read, and edit your notes.
@@ -58,7 +58,9 @@ The tool surface mirrors the official Obsidian CLI's vault commands:
 
 \* `delete_note` is enabled by default, and can be turned off on the **Settings**
 tab. Deletions are recoverable: Obsidian Sync keeps version history, and a
-git-backed vault keeps the file in the previous commit.
+git-backed vault keeps the file in the previous commit. A cloud storage vault
+has only what the provider keeps: Dropbox and OneDrive keep versions and a
+trash, a bucket only with versioning on.
 
 \* Obsidian Sync doesn't send the `.obsidian` config folder unless asked, so
 linking a vault also runs `ob sync-config --configs core-plugin-data`, which
@@ -68,6 +70,11 @@ root and quietly build a second set of dailies beside your real ones. Nothing to
 configure here: change it in Obsidian and it follows on the next sync. A vault
 linked before this existed, or a git repo without `.obsidian` committed, gets
 the Obsidian defaults; the **Settings** tab says which of the two you have.
+
+Reads that return a note (`read_note`, `get_outline`, `get_document_map`) carry
+its `version`. Pass that back as `ifMatch` on a write and the write is refused,
+with nothing changed, if the note was edited in between — by you on another
+device, or by another assistant.
 
 The **Tools** tab in the admin UI lists the same tools with their full
 descriptions and parameters. That page asks the running server over the
@@ -263,9 +270,10 @@ The server keeps **its own replica** of your vault at `$DATA_DIR/vault`. MCP
 write tools use synchronous filesystem writes, so a change is on the server's
 disk before the tool returns — measured at ≤0.2 ms over 40 consecutive writes.
 
-Reaching your *other* devices is a separate step: the `ob sync` daemon uploads
-the change and each device downloads it. That round-trip is **seconds to
-minutes** and batches multiple edits together.
+Reaching your *other* devices is a separate step: the sync backend (`ob sync`,
+a git push, or an rclone bisync run) uploads the change and each device
+downloads it. That round-trip is **seconds to minutes** and batches multiple
+edits together.
 
 This matters when verifying a write. If you check a different copy of the vault
 — your desktop Obsidian vault, say — the change is legitimately absent until
@@ -413,14 +421,19 @@ at `http://localhost:3000/api/mcp`.
 
 ## Architecture
 
-One Node process (SolidStart) plus one supervised child process:
+One Node process (SolidStart) plus the sync backend chosen at setup:
 
 - **SolidStart app** — admin dashboard, setup wizard, OAuth authorization
   server (Better Auth + oauth-provider plugin), and the MCP endpoint
   (`@modelcontextprotocol/sdk`, stateless Streamable HTTP).
-- **`ob sync --continuous`** — the official Obsidian Headless client, spawned
-  and supervised with backoff/re-auth detection. `HOME` is pointed at the
-  volume so its session survives restarts.
+- **Sync backend**, one of:
+  - **`ob sync --continuous`** — the official Obsidian Headless client, spawned
+    and supervised with backoff/re-auth detection. `HOME` is pointed at the
+    volume so its session survives restarts.
+  - **git** — the `git` CLI, run to pull on a timer and to commit and push
+    shortly after each write.
+  - **rclone bisync** (beta) — run the same way, between the vault and the
+    cloud storage folder.
 - **SQLite** (`/data/app.sqlite`) — auth tables, OAuth clients/tokens, API
   keys, settings, and an FTS5 index over the vault (rebuilt by a chokidar
   watcher on every file change) powering search, links, tags, and tasks.

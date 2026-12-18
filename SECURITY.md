@@ -79,8 +79,11 @@ fixed marker is one a note could contain and close early.
 
 The controls that actually bound the damage are elsewhere and are worth knowing:
 a connector you approved read-only cannot write; deleting can be turned off on
-the Settings tab; and both backends keep history, so a destructive edit is
-recoverable — Obsidian Sync from version history, git from the previous commit.
+the Settings tab; and the Obsidian Sync and git backends keep history, so a
+destructive edit is recoverable — Obsidian Sync from version history, git from
+the previous commit. The cloud storage backend (beta) has only what the
+provider keeps: Dropbox and OneDrive keep versions and a trash, a bucket only
+with versioning on.
 
 ## Known and accepted
 

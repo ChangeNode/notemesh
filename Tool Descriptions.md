@@ -253,8 +253,10 @@ every moved file, so a very large folder takes about a millisecond per note.
 ### delete_note — write, destructive
 
 Deletes a note. Recoverable: Obsidian Sync keeps version history, and a git
-backend keeps the file in the previous commit. Present unless turned off on
-the **Settings** tab.
+backend keeps the file in the previous commit. On a cloud storage vault it is
+recoverable only if the provider keeps versions or a trash (Dropbox and
+OneDrive do; a bucket does only with versioning on). Present unless turned off
+on the **Settings** tab.
 
 ### delete_folder — write, destructive
 

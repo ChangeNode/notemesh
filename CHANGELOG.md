@@ -86,6 +86,11 @@ entry needing your attention cannot get lost among routine ones.
 
   Existing connectors keep their one-hour tokens until they next renew.
 
+- **The OAuth client cap is configurable** (#29). `MAX_OAUTH_CLIENTS` sets how
+  many clients may register (default 50, from 5 to 1000). The **Security** tab
+  shows the value in force, and a refused registration now says where to
+  revoke unused connectors instead of only "too many".
+
 ## 1.3.1 — 2026-10-29
 
 **Taking this update:** redeploy. Nothing else.

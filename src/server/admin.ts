@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getRequestEvent } from "solid-js/web";
-import { auth, audit, MAX_OAUTH_CLIENTS } from "./auth";
+import { auth, audit, maxOAuthClients } from "./auth";
 import { authFailureSnapshot } from "./mcp/ratelimit";
 import { CLAIM_WINDOW_MINUTES } from "./claim";
 import { requireAdmin } from "./session";
@@ -196,7 +196,7 @@ export async function getSecurityPage() {
     ),
     apiKeyCount: keyCount,
     oauthClientCount: oauthClientRows().length,
-    maxOAuthClients: MAX_OAUTH_CLIENTS,
+    maxOAuthClients: maxOAuthClients(),
     consentCount: count('SELECT COUNT(*) AS n FROM "oauthConsent"'),
     accessTokenCount: count('SELECT COUNT(*) AS n FROM "oauthAccessToken"'),
     throttle: authFailureSnapshot(),

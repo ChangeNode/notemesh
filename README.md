@@ -294,6 +294,7 @@ the log, and the default applies.
 | Variable | Default | Range | What it does |
 | --- | --- | --- | --- |
 | `ACCESS_TOKEN_TTL_SECONDS` | `604800` (7 days) | 300 – 1209600 | Lifetime of an OAuth access token. Revoking a connector ends its access on the next request regardless. |
+| `MAX_OAUTH_CLIENTS` | `50` | 5 – 1000 | Most OAuth clients that may register. Unused clients older than a day are pruned before the count. The **Security** tab shows the value in force. |
 
 ## Security model
 
@@ -317,8 +318,8 @@ the log, and the default applies.
   from all MCP file operations.
 - OAuth access tokens last a week (`ACCESS_TOKEN_TTL_SECONDS`), refresh tokens
   thirty days. Expiry is not what ends a revoked connector's access: every
-  request checks that the client still exists, so revoking it on the **Keys**
-  tab takes effect on its next call.
+  request checks that the client still exists, so revoking it on the
+  **Status** tab takes effect on its next call.
 - Only *failed* authentication is throttled. A request carrying a valid API key
   or OAuth token is never rate-limited, so a busy agent is unaffected; the limit
   exists to damp anonymous probing.

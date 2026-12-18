@@ -73,6 +73,18 @@ read below, plus `preview_edit`, which writes nothing.
 
 ---
 
+**Versions and ifMatch.** `read_note`, `get_outline`, `get_document_map` and
+`read_table` return the note's `version`, a hash of its whole content;
+`edit_section` and `edit_table` return the version after their write. Every
+write that names an existing note — `update_note`, `edit_note`,
+`append_to_note`, `prepend_to_note`, `edit_section`, `edit_table`,
+`set_property`, `remove_property`, `toggle_task`, `move_note`, `delete_note`
+— takes it back as `ifMatch`, and `preview_edit` checks it the same way. If
+the note is no longer that version, because it was edited in Obsidian or by
+another client since, the call is refused and nothing is written. The version
+depends only on content, so a sync that touches the file without changing it
+does not invalidate it. Without `ifMatch` the tools behave as before.
+
 ## Files
 
 ### read_note — read
@@ -80,7 +92,8 @@ read below, plus `preview_edit`, which writes nothing.
 Returns a note's content, fenced, up to 2,000 lines or 100 KB per call with
 `totalLines`, `offset`, `count` and `hasMore`. Page a long note with `offset`
 (0-based first line). Pass `totalLines` to `update_note` as `expectedLines`
-when replacing the note. A binary file is refused with a pointer at
+when replacing the note. `version` identifies the whole note, not just the
+window; see *Versions and ifMatch* above. A binary file is refused with a pointer at
 `read_attachment`; a Git LFS pointer standing in for a file is refused with an
 explanation.
 
@@ -140,6 +153,47 @@ elsewhere. If the note changed since it was read, `oldString` will not match
 and nothing is written. A note with CRLF line endings keeps them even when
 the strings passed use LF. Returns `path`, `replaced` and the `lines` changed.
 
+### edit_section — write
+
+Changes one addressed part of a note without quoting it. `targetType` is
+`heading`, `block` or `frontmatter`; `target` names it; `operation` is
+`replace`, `append`, `prepend` or `delete`. `get_document_map` lists the
+targets.
+
+- **Heading.** The section runs to the next heading of the same or a higher
+  level, so subsections go with it. `replace` keeps the heading line and swaps
+  everything under it; `append` and `prepend` behave as `append_to_note` and
+  `prepend_to_note` do with `heading`; `delete` removes the heading and its
+  section and leaves one blank line where it was. A heading whose text
+  repeats is refused with each occurrence's line and path; name it by that
+  path (`Projects > Notes`, matched against the end of the heading's chain)
+  or pass `line`.
+- **Block.** `target` is the id, with or without `^`. A trailing `^id` on a
+  list item names the item and the more-indented lines under it; on any other
+  line, the paragraph it ends. An id on a line of its own names the block
+  above it, which is how Obsidian marks a list, quote or table. `replace`
+  keeps the id, adding it back when the new text leaves it out, so links to
+  the block keep resolving. Appending to a list item adds a sibling with no
+  blank line between. Ids inside code are not blocks.
+- **Frontmatter.** `target` is the property name, and `content` is YAML:
+  `42`, `true`, `[a, b]` or plain text. `append` and `prepend` add to a list
+  property, creating it if absent, and refuse a property that holds one value.
+  `delete` reports `changed: false` for a property that was not set.
+
+Returns `path`, the resolved `target`, `line` where it starts after the edit,
+`changed`, and the note's new `version`.
+
+### edit_table — write
+
+Edits rows of a markdown table. The table is found as `read_table` finds it.
+`operation` is `append` (at the end), `insert` (before `row`), `replace`
+(from `row`, as many rows as are given) or `delete` (`count` rows from `row`,
+default 1). Rows are lists of cells in the header's column order, and each
+must have exactly as many cells as the header. A `|` in a cell is escaped and
+a line break becomes `<br>`, so no cell can break the table. A table written
+without outer pipes keeps that style. Returns the table's lines, row count
+and the note's new `version`.
+
 ### preview_edit — read
 
 What `edit_note` would do with the same arguments, without doing it: every
@@ -169,6 +223,13 @@ frontmatter do not count, as in the index.
 Inserts a block at the top of the note, below any YAML frontmatter so the
 frontmatter stays intact. With `heading`, inserts it directly under that
 heading as the section's first block. Same heading rules as `append_to_note`.
+
+### copy_note — write
+
+Copies a note to `newPath`. Links in other notes keep pointing at the
+original, which still exists; the copy's own links are left as written, as
+Obsidian leaves them when it duplicates a note, since a link resolves by name
+from anywhere. Refused if the target exists.
 
 ### move_note — write, destructive
 
@@ -292,7 +353,9 @@ it.
 ### toggle_task — write
 
 Flips one task's state by `path` and `line`, as `list_tasks` reported them.
-Refused if that line is not a task.
+Refused if that line is not a task. A line number goes stale when lines are
+added above it, so pass `ifMatch` to be refused rather than toggle a
+different task.
 
 ## Links and tags
 
@@ -324,13 +387,39 @@ The notes carrying a tag, with or without its leading `#`.
 Vault name and path, note count, word total, how many notes are too large to
 index, the sync backend's state, and disk headroom: `disk.level` is `ok`,
 `warn` under 100 MB free, or `critical` under 50 MB, at which point writes
-that would not leave the reserve are refused.
+that would not leave the reserve are refused. `DISK_WARN_BYTES` and
+`DISK_CRITICAL_BYTES` move both levels; the result gives the values in force.
 
 ### get_outline — read
 
 Each heading with its level, fenced text and 1-based file line, for finding
 where a section starts before reading part of a long note with `offset`.
-Setext headings count; a `#` inside a code fence does not.
+Setext headings count; a `#` inside a code fence does not. Also the note's
+`version`.
+
+### get_document_map — read
+
+Everything `edit_section` and `edit_table` can address, in one call:
+
+- `headings`: `level`, fenced `text`, `line`, `endLine` (the last line of its
+  section), `parents` (the headings it sits under, outermost first) and
+  `duplicate` (another heading has the same text).
+- `blocks`: each `^id` with the `line` that carries it and the `startLine` and
+  `endLine` of the block it names.
+- `tables`: header `line`, `endLine`, fenced `columns` and `rowCount`.
+- `frontmatter`: property names.
+
+Plus `version` and `totalLines`. Code fences, indented code and HTML comments
+hold no headings, blocks or tables here, as in the index.
+
+### read_table — read
+
+One table as `rows` of fenced cells, with `columns`, `line`, `endLine`,
+`rowCount` and the note's `version`. Name it by `heading` (only tables in
+that section), `block` (the table an id names) or `line` (any line inside
+it); a note with a single table needs none. When more than one table matches,
+the refusal lists their lines. Row 0 is the first row under the header, as
+`edit_table` counts.
 
 ### word_count — read
 

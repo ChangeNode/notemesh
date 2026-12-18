@@ -43,6 +43,13 @@ export interface NoteStructure {
   links: string[];
   tags: string[];
   tasks: Task[];
+  /**
+   * 1-based body lines that are text — not blank, not inside a fence, indented
+   * code or an HTML comment. Only with `{ textLines: true }`: the structural
+   * edits need it to find block ids and tables the way headings are found, and
+   * the indexer does not, so it costs the indexer nothing.
+   */
+  textLines?: number[];
 }
 
 /**
@@ -186,7 +193,7 @@ const TASK = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/;
 // Block structure.
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
-const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
+export const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
 const INDENTED = /^(?: {4,}|\t)/;
 
 /**
@@ -231,7 +238,8 @@ export function maskCodeSpans(line: string): string {
   return out;
 }
 
-export function extractStructure(body: string): NoteStructure {
+export function extractStructure(body: string, opts: { textLines?: boolean } = {}): NoteStructure {
+  const textLines: number[] | undefined = opts.textLines ? [] : undefined;
   const headings: Heading[] = [];
   const links: string[] = [];
   const tags = new Set<string>();
@@ -328,6 +336,9 @@ export function extractStructure(body: string): NoteStructure {
       continue;
     }
 
+    // Past every code and comment check: this line is text.
+    textLines?.push(i + 1);
+
     // Setext: a line of = or - directly under a paragraph line makes that
     // line the heading. Under anything else — a list, a heading, a blank —
     // it is a thematic break and nothing here.
@@ -375,5 +386,5 @@ export function extractStructure(body: string): NoteStructure {
     prevBlank = false;
   }
 
-  return { headings, links, tags: [...tags], tasks };
+  return textLines ? { headings, links, tags: [...tags], tasks, textLines } : { headings, links, tags: [...tags], tasks };
 }

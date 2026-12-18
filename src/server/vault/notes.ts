@@ -18,6 +18,7 @@ import {
 } from "./paths";
 import { writeVaultFile } from "./disk";
 import { extractStructure, splitFrontmatter } from "./markdown";
+import { noteVersion } from "./version";
 import { createdFor, forgetModification, isoInZone, modifiedFor } from "./modified";
 import { configuredTimeZone } from "./timezone";
 
@@ -46,7 +47,7 @@ function writeSizeProblem(bytes: number): string | undefined {
   return `That would make the note ${formatBytes(bytes)}; the limit is ${formatBytes(MAX_WRITE_BYTES)}.`;
 }
 
-function assertWriteSize(content: string) {
+export function assertWriteSize(content: string) {
   const problem = writeSizeProblem(Buffer.byteLength(content, "utf8"));
   if (problem) throw new VaultPathError(problem);
 }
@@ -73,6 +74,8 @@ export interface NoteChunk {
   count: number;
   hasMore: boolean;
   truncatedForSize?: boolean;
+  /** The whole note's version, for ifMatch on a later write. See version.ts. */
+  version: string;
 }
 
 // Line-windowed read with a byte ceiling, shaped like the paginated list tools
@@ -100,6 +103,7 @@ export function readNoteRange(
     offset,
     count: slice.length,
     hasMore: offset + slice.length < lines.length,
+    version: noteVersion(content),
   };
   if (truncatedForSize) out.truncatedForSize = true;
   return out;
@@ -356,7 +360,7 @@ export interface SectionOptions {
   heading?: string;
 }
 
-interface Section {
+export interface Section {
   /** 0-based index of the heading line in the file's lines. */
   headingIdx: number;
   /** 0-based index of the last line of the section, inclusive. */
@@ -390,7 +394,7 @@ function findSection(content: string, lines: string[], heading: string, rel: str
   if (found.length > 1) {
     throw new VaultPathError(
       `${JSON.stringify(wanted)} occurs ${found.length} times in ${rel}, at lines ${listLines(found.map((h) => h.line))}. ` +
-        "Use edit_note to place text under one of them.",
+        "Use edit_section with the heading's path or line to place text under one of them.",
     );
   }
   const target = found[0];
@@ -398,15 +402,33 @@ function findSection(content: string, lines: string[], heading: string, rel: str
   return { headingIdx: target.line - 1, endIdx: (next ? next.line - 1 : lines.length) - 1 };
 }
 
-/** Insert lines into a note's lines, keeping its line-ending convention. */
-function spliceLines(lines: string[], at: number, insert: string[], eol: string): string {
-  const out = [...lines];
-  out.splice(at, 0, ...insert);
-  return out.join(eol);
+export function blockLines(content: string): string[] {
+  return (content.endsWith("\n") ? content.slice(0, -1) : content).split(/\r?\n/);
 }
 
-function blockLines(content: string): string[] {
-  return (content.endsWith("\n") ? content.slice(0, -1) : content).split(/\r?\n/);
+/**
+ * Lines with a block added at the end of a section: after its last line of
+ * text, so the block sits inside the section rather than after the blank
+ * lines that separate it from the next heading; a blank line on each side
+ * keeps it its own block. Shared by append_to_note and edit_section.
+ */
+export function insertAtSectionEnd(lines: string[], sec: Section, content: string): string[] {
+  let last = sec.endIdx;
+  while (last > sec.headingIdx && lines[last].trim() === "") last--;
+  const insert = ["", ...blockLines(content)];
+  if (last + 1 < lines.length && lines[last + 1].trim() !== "") insert.push("");
+  const out = [...lines];
+  out.splice(last + 1, 0, ...insert);
+  return out;
+}
+
+/** Lines with a block added directly under a section's heading, as its first block. */
+export function insertAtSectionStart(lines: string[], sec: Section, content: string): string[] {
+  const insert = ["", ...blockLines(content)];
+  if (sec.headingIdx + 1 < lines.length && lines[sec.headingIdx + 1].trim() !== "") insert.push("");
+  const out = [...lines];
+  out.splice(sec.headingIdx + 1, 0, ...insert);
+  return out;
 }
 
 export function appendToNote(notePath: string, content: string, opts: SectionOptions = {}): string {
@@ -416,15 +438,8 @@ export function appendToNote(notePath: string, content: string, opts: SectionOpt
   if (opts.heading !== undefined) {
     const eol = existing.includes("\r\n") ? "\r\n" : "\n";
     const lines = existing.split(/\r?\n/);
-    const { headingIdx, endIdx } = findSection(existing, lines, opts.heading, toVaultRelative(abs));
-    // After the section's last line of text, so the block sits inside the
-    // section rather than after the blank lines that separate it from the
-    // next heading; a blank line on each side keeps it its own block.
-    let last = endIdx;
-    while (last > headingIdx && lines[last].trim() === "") last--;
-    const insert = ["", ...blockLines(content)];
-    if (last + 1 < lines.length && lines[last + 1].trim() !== "") insert.push("");
-    const next = spliceLines(lines, last + 1, insert, eol);
+    const sec = findSection(existing, lines, opts.heading, toVaultRelative(abs));
+    const next = insertAtSectionEnd(lines, sec, content).join(eol);
     assertWriteSize(next);
     writeVaultFile(abs, next);
     return toVaultRelative(abs);
@@ -453,11 +468,8 @@ export function prependToNote(notePath: string, content: string, opts: SectionOp
   if (opts.heading !== undefined) {
     const eol = existing.includes("\r\n") ? "\r\n" : "\n";
     const lines = existing.split(/\r?\n/);
-    const { headingIdx } = findSection(existing, lines, opts.heading, toVaultRelative(abs));
-    // Directly under the heading, as its first block.
-    const insert = ["", ...blockLines(content)];
-    if (headingIdx + 1 < lines.length && lines[headingIdx + 1].trim() !== "") insert.push("");
-    const next = spliceLines(lines, headingIdx + 1, insert, eol);
+    const sec = findSection(existing, lines, opts.heading, toVaultRelative(abs));
+    const next = insertAtSectionStart(lines, sec, content).join(eol);
     assertWriteSize(next);
     writeVaultFile(abs, next);
     return toVaultRelative(abs);
@@ -838,6 +850,21 @@ export function moveNote(notePath: string, newPath: string): { from: string; to:
   // A rename keeps the file's own time; only the old path's record is stale.
   forgetModification(toVaultRelative(absFrom));
   return { from: toVaultRelative(absFrom), to: toVaultRelative(absTo) };
+}
+
+/**
+ * Copy a note to a new path. Links elsewhere keep pointing at the original,
+ * which still exists; the copy's own links are left as written, as Obsidian
+ * leaves them when it duplicates a note, since a link resolves by name from
+ * anywhere in the vault. Fails if the target exists.
+ */
+export function copyNote(notePath: string, newPath: string): { from: string; to: string } {
+  const absFrom = resolveNotePath(notePath);
+  if (!fs.existsSync(absFrom)) throw new VaultPathError(`Note not found: ${notePath}`);
+  const absTo = resolveNotePath(newPath);
+  if (fs.existsSync(absTo)) throw new VaultPathError(`Target already exists: ${toVaultRelative(absTo)}`);
+  const to = createNote(newPath, readVaultFile(absFrom));
+  return { from: toVaultRelative(absFrom), to };
 }
 
 export function deleteNote(notePath: string): string {

@@ -48,20 +48,26 @@ entry needing your attention cannot get lost among routine ones.
 
 **Taking this update:** redeploy. Nothing else.
 
-### Fixed
+### Added
 
-- **Security** — dependency overrides raised to clear 42 of the 47 advisories
-  `pnpm audit --prod` reported since 1.3.1 (2 critical, 24 high). Only Hono
-  and its Node adapter reach the running server: the MCP SDK's HTTP transport
-  uses the adapter to convert each `/api/mcp` request. None of their advisories
-  apply to that use (no Hono router, mounts, CSRF middleware or WebSocket
-  upgrades), but both ship in the image, so they move to 4.13.27 and 2.1.13.
-  The critical and high advisories — Vite's dev server, node-tar, and
-  cross-spawn on Windows — are in build tooling and never run in the server.
-  node-tar moves a major, to 8; only nitro's build-time file tracer reaches
-  it, and the build and every test pass. The five left are moderate advisories
-  in `glob` and `minimatch`, also build tooling, fixed only in new majors that
-  vinxi does not accept.
+- **Addressed edits** (#65). An assistant can now change one part of a long
+  note by naming it, instead of quoting the text back or rewriting the note:
+  - `get_document_map` lists what can be named: headings with the extent of
+    their sections and the headings above them, block ids (`^id`), tables
+    with their columns, and frontmatter properties.
+  - `edit_section` replaces, appends to, prepends to or deletes a heading's
+    section, a block, or a property. A heading whose text repeats is named by
+    its path, such as `Projects > Notes`, or by its line.
+  - `read_table` and `edit_table` read a markdown table as rows of cells, and
+    append, insert, replace or delete rows without rewriting the table.
+  - `copy_note` duplicates a note, for instance a template.
+  - Every read that returns a note now returns its `version`, and every write
+    that names a note takes it back as `ifMatch`. If the note has changed
+    since it was read — in Obsidian, or by another assistant — the write is
+    refused and nothing changes.
+
+  With these the server offers 38 tools covering notes, attachments, daily
+  notes, search, properties, tasks, links and tags.
 
 ### Changed
 
@@ -105,6 +111,21 @@ entry needing your attention cannot get lost among routine ones.
   full-text index afterwards instead of leaving it fragmented. **Compact
   Database** returns free space to the volume; it is refused if the disk is
   too full to do it safely.
+
+### Fixed
+
+- **Security** — dependency overrides raised to clear 42 of the 47 advisories
+  `pnpm audit --prod` reported since 1.3.1 (2 critical, 24 high). Only Hono
+  and its Node adapter reach the running server: the MCP SDK's HTTP transport
+  uses the adapter to convert each `/api/mcp` request. None of their advisories
+  apply to that use (no Hono router, mounts, CSRF middleware or WebSocket
+  upgrades), but both ship in the image, so they move to 4.13.27 and 2.1.13.
+  The critical and high advisories — Vite's dev server, node-tar, and
+  cross-spawn on Windows — are in build tooling and never run in the server.
+  node-tar moves a major, to 8; only nitro's build-time file tracer reaches
+  it, and the build and every test pass. The five left are moderate advisories
+  in `glob` and `minimatch`, also build tooling, fixed only in new majors that
+  vinxi does not accept.
 
 ## 1.3.1 — 2026-10-29
 

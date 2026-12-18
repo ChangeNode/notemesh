@@ -23,7 +23,7 @@ export const OAUTH_SCOPES = [
 ] as const;
 import crypto from "node:crypto";
 import { db } from "./db";
-import { env } from "./env";
+import { env, intSetting } from "./env";
 import { authLog } from "./auth-logger";
 import { userCount, withinClaimWindow, CLAIM_WINDOW_MINUTES, installSingleAdminGuard, extraAdminAccounts } from "./claim";
 import { audit } from "./audit";
@@ -46,7 +46,33 @@ function authSecret(): string {
 // Ceiling on dynamically-registered OAuth clients (see the /oauth2/register
 // hook below). Well above what real use produces — testing accumulated a
 // handful — but bounded so anonymous registration can't grow the DB forever.
-export const MAX_OAUTH_CLIENTS = 50;
+//
+// MAX_OAUTH_CLIENTS raises or lowers it (#29). The floor of 5 is what keeps a
+// typo from locking registration out entirely, the operator's own next
+// connector included; the ceiling keeps it a cap. The rate limiter is no
+// substitute: it bounds how fast, not how many.
+export const DEFAULT_MAX_OAUTH_CLIENTS = 50;
+export function maxOAuthClients(): number {
+  return intSetting("MAX_OAUTH_CLIENTS", DEFAULT_MAX_OAUTH_CLIENTS, { min: 5, max: 1000 });
+}
+
+// How long an OAuth access token lasts. Better Auth's default is an hour; this
+// server's is a week (#68). Clients renew with the refresh token, and every
+// renewal is a chance to fail: claude.ai has been seen calling hours after its
+// token expired without ever asking the token endpoint for a new one, then
+// flagging the connector for a reconnect. Fewer renewals, fewer of those.
+//
+// What a short lifetime usually buys is prompt revocation, and that does not
+// depend on it here: mcp/oauth.ts looks the client up on every call, so
+// revoking a connector ends its access on the next request whatever its
+// token's expiry says. ACCESS_TOKEN_TTL_SECONDS sets it, from five minutes to
+// fourteen days; the refresh token keeps Better Auth's thirty.
+export function accessTokenTtlSeconds(): number {
+  return intSetting("ACCESS_TOKEN_TTL_SECONDS", 7 * 24 * 60 * 60, {
+    min: 5 * 60,
+    max: 14 * 24 * 60 * 60,
+  });
+}
 
 export const auth = betterAuth({
   baseURL: env.baseUrl,
@@ -169,10 +195,18 @@ export const auth = betterAuth({
           console.error("[auth] client-cap check failed:", e);
         }
 
-        if (count !== null && count >= MAX_OAUTH_CLIENTS) {
-          audit("oauth.register.rejected", { reason: "client_cap", count });
+        const cap = maxOAuthClients();
+        if (count !== null && count >= cap) {
+          audit("oauth.register.rejected", { reason: "client_cap", count, cap });
+          // Says what to do about it. The person who reads this is usually the
+          // operator, adding a connector to their own server, and a bare "too
+          // many" reads like the rate limiter — something to wait out, which
+          // this is not.
           throw new APIError("TOO_MANY_REQUESTS", {
-            message: "Too many registered OAuth clients on this instance.",
+            message:
+              `Too many registered OAuth clients on this instance (limit ${cap}). ` +
+              "Revoke unused ones under Connected OAuth clients on the Status tab, " +
+              "or raise MAX_OAUTH_CLIENTS.",
           });
         }
       }
@@ -199,6 +233,7 @@ export const auth = betterAuth({
       // unauthenticated dynamic client registration, then use the PKCE flow.
       allowDynamicClientRegistration: true,
       allowUnauthenticatedClientRegistration: true,
+      accessTokenExpiresIn: accessTokenTtlSeconds(),
       // Advertised and granted are the same list, deliberately. They used to
       // differ — profile and email were advertised but only grantable if a
       // client asked for them at registration — and ChatGPT does not ask. It

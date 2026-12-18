@@ -268,6 +268,28 @@ function indexAttachment(relPath: string, absPath: string) {
   }
 }
 
+/**
+ * Merge the full-text index and refresh the query planner's statistics (#3).
+ *
+ * A rebuild deletes every row of notes_fts and inserts it again. FTS5 records
+ * deletes as tombstones and only folds them away when asked, so without this
+ * each rebuild left the index fragmented and larger than its content, and
+ * nothing ever asked. One merge after the rebuild, rather than during it,
+ * because the rebuild is the only operation that churns the whole index.
+ *
+ * Failure is logged, never thrown: the index it would tidy is already
+ * complete and correct.
+ */
+export function optimizeIndexStorage(): void {
+  try {
+    const d = db();
+    d.exec("INSERT INTO notes_fts(notes_fts) VALUES('optimize')");
+    d.pragma("optimize");
+  } catch (e) {
+    console.error("[indexer] optimize after rebuild failed:", e);
+  }
+}
+
 class VaultIndexer {
   private watcher: FSWatcher | null = null;
   private resolveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -280,6 +302,11 @@ class VaultIndexer {
   // first. Index-backed tools still answer while warming; they just may see a
   // partial vault, and this is how they can tell.
   ready = false;
+
+  /** True while a full rebuild is wiping and refilling the tables. */
+  get rebuilding(): boolean {
+    return this.building !== null;
+  }
 
   private scheduleLinkResolve() {
     if (this.resolveTimer) clearTimeout(this.resolveTimer);
@@ -349,6 +376,7 @@ class VaultIndexer {
         if (i % 200 === 199) await yieldToLoop();
       }
       resolveAllLinks();
+      optimizeIndexStorage();
       this.lastFullIndexAt = Date.now();
       this.ready = true;
     })()
@@ -445,6 +473,7 @@ export function indexerStatus() {
     ready: i.ready,
     lastFullIndexAt: i.lastFullIndexAt,
     lastRebuildError: i.lastRebuildError,
+    rebuilding: i.rebuilding,
     unindexedNotes: oversized.size,
   };
 }

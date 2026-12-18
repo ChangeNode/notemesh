@@ -44,6 +44,7 @@ async function setDelete(on: boolean) {
 const READ_TOOLS = [
   "daily_note",
   "find_in_note",
+  "get_document_map",
   "get_links",
   "get_outline",
   "get_vault_info",
@@ -60,17 +61,21 @@ const READ_TOOLS = [
   "read_attachment",
   "read_note",
   "read_properties",
+  "read_table",
   "search_vault",
   "word_count",
 ];
 
 const WRITE_TOOLS = [
   "append_to_note",
+  "copy_note",
   "create_note",
   // Present unless the setting turns it off — see the delete_note block below.
   "delete_folder",
   "delete_note",
   "edit_note",
+  "edit_section",
+  "edit_table",
   "move_folder",
   "move_note",
   "prepend_to_note",

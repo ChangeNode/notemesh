@@ -31,7 +31,12 @@ function fmtBytes(n: number): string {
   return `${(n / 1e9).toFixed(1)} GB`;
 }
 
-/** Bar colour from the server's level: green, amber under 100 MB free, red under 50 MB. */
+/** A threshold for a sentence: "50 MB", not "50.0 MB". */
+function fmtThreshold(n: number): string {
+  return fmtBytes(n).replace(".0 ", " ");
+}
+
+/** Bar colour from the server's level: green, amber under the warning threshold, red under the critical one. */
 function diskClass(level: "ok" | "warn" | "critical"): string {
   return level === "critical" ? "err" : level;
 }
@@ -42,6 +47,7 @@ const STATE_LABEL: Record<string, { cls: string; label: string }> = {
   backoff: { cls: "warn", label: "Retrying after an error" },
   "needs-reauth": { cls: "err", label: "Needs re-authentication" },
   "needs-setup": { cls: "err", label: "Vault not linked" },
+  "needs-resync": { cls: "err", label: "Needs a resync" },
 };
 
 export default function Status() {
@@ -60,7 +66,7 @@ export default function Status() {
   // Which daemon action is in flight, if any. All three act on the same sync
   // daemon, so running one disables the lot rather than just the button that
   // was clicked.
-  type Action = "sync" | "stop" | "restart" | "rebuild";
+  type Action = "sync" | "stop" | "restart" | "rebuild" | "resync" | "force";
   const [running, setRunning] = createSignal<Action | null>(null);
 
   async function run(kind: Action, fn: () => Promise<unknown>) {
@@ -220,8 +226,8 @@ export default function Status() {
                         <Show when={d().disk.filesystem && d().disk.filesystem!.level !== "ok" && !d().disk.filesystem?.sharedWithRoot}>
                           <small class="muted">
                             {d().disk.filesystem!.level === "critical"
-                              ? "Under 50 MB free: writes that would not leave room for the index are being refused. "
-                              : "Under 100 MB free. "}
+                              ? `Under ${fmtThreshold(d().disk.filesystem!.criticalBytes)} free: writes that would not leave room for the index are being refused. `
+                              : `Under ${fmtThreshold(d().disk.filesystem!.warnBytes)} free. `}
                             Worth growing the volume now. Railway resizes live with no downtime
                             until it is full; at 100% the resize goes offline and restarts the
                             service.
@@ -331,7 +337,12 @@ export default function Status() {
                         <code>{c.paths.join(", ")}</code>
                         <span>
                           {new Date(c.at).toLocaleString()} —{" "}
-                          the assistant's version was saved as {c.copies?.filter(Boolean).join(", ")}
+                          <Show
+                            when={c.copies?.some(Boolean)}
+                            fallback="the newer version kept its name; the other is beside it as a numbered .conflict copy"
+                          >
+                            the assistant's version was saved as {c.copies?.filter(Boolean).join(", ")}
+                          </Show>
                         </span>
                       </p>
                     )}
@@ -366,7 +377,65 @@ export default function Status() {
                   </button>
                 </div>
               </Show>
-              <Show when={d().sync.state === "needs-reauth"}>
+              <Show when={(live()?.sync ?? d().sync).state === "needs-resync"}>
+                <div class="callout warn">
+                  <p>
+                    <b>Sync is paused until you choose how to continue.</b> rclone's bisync stopped
+                    rather than risk your files: either its record of the last sync is gone, or one
+                    side would lose more than half its files, which is how a dropped connection or a
+                    renamed top folder looks. The log below says which.
+                  </p>
+                  <p class="muted">
+                    <b>Resync</b> copies each side to the other and deletes nothing. Anything deleted
+                    since the last good sync comes back and can be deleted again. <b>Apply
+                    deletions</b> runs once past the safety check; use it only when you deleted or
+                    renamed those files on purpose.
+                  </p>
+                  <div role="group">
+                    <button
+                      disabled={running() !== null}
+                      aria-busy={running() === "resync"}
+                      onClick={() => run("resync", () => api.rcloneRecover("resync"))}
+                    >
+                      Resync
+                    </button>
+                    <button
+                      class="secondary"
+                      disabled={running() !== null}
+                      aria-busy={running() === "force"}
+                      onClick={() => run("force", () => api.rcloneRecover("force"))}
+                    >
+                      Apply deletions
+                    </button>
+                  </div>
+                </div>
+              </Show>
+              <Show when={d().sync.state === "needs-reauth" && d().sync.kind !== "obsidian"}>
+                <div class="callout warn">
+                  <p>
+                    <b>
+                      The {d().sync.kind === "git" ? "git host" : "storage provider"} rejected this
+                      server's credentials.
+                    </b>{" "}
+                    {d().sync.kind === "git"
+                      ? "The access token has expired or been revoked."
+                      : "The keys were revoked, or a Dropbox or OneDrive sign-in has expired."}{" "}
+                    Enter them again in setup. The vault stays as it is.
+                  </p>
+                  <button
+                    aria-busy={relinking()}
+                    disabled={relinking()}
+                    onClick={async () => {
+                      setRelinking(true);
+                      await api.relinkVault().catch(() => undefined);
+                      window.location.href = "/setup";
+                    }}
+                  >
+                    {relinking() ? "Opening setup…" : "Update credentials"}
+                  </button>
+                </div>
+              </Show>
+              <Show when={d().sync.state === "needs-reauth" && d().sync.kind === "obsidian"}>
                 <p class="error">
                   The Obsidian session expired. Re-authenticate to restart sync.
                 </p>

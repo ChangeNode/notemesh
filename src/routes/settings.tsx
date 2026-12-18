@@ -1,9 +1,33 @@
-import { createResource, For, Show } from "solid-js";
+import { createResource, createSignal, For, Show } from "solid-js";
 import { AdminShell, Check } from "~/components/AdminShell";
 import { api } from "~/lib/api";
 
+/** Decimal sizes, as on the Status tab; duplicated to keep server code out of the bundle. */
+function fmtBytes(n: number): string {
+  if (n < 1000) return `${n} B`;
+  if (n < 1e6) return `${(n / 1000).toFixed(1)} KB`;
+  if (n < 1e9) return `${(n / 1e6).toFixed(1)} MB`;
+  return `${(n / 1e9).toFixed(1)} GB`;
+}
+
 export default function Settings() {
   const [data, { refetch }] = createResource(() => api.getSettingsPage());
+  const [compacting, setCompacting] = createSignal(false);
+  const [compactNote, setCompactNote] = createSignal<string | null>(null);
+
+  async function compact() {
+    setCompacting(true);
+    setCompactNote(null);
+    try {
+      const r = await api.compactDatabase();
+      setCompactNote(`Compacted: ${fmtBytes(r.beforeBytes)} → ${fmtBytes(r.afterBytes)}.`);
+      await refetch();
+    } catch (e) {
+      setCompactNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCompacting(false);
+    }
+  }
 
   return (
     <AdminShell>
@@ -52,6 +76,19 @@ export default function Settings() {
                 Deletions sync to every device. Deleted files can be recovered from history.
               </small>
             </article>
+
+            <Show when={d.backend === "rclone"}>
+              <article>
+                <header>
+                  <strong>Cloud Storage Sync</strong> <span class="beta">Beta</span>
+                </header>
+                <p class="muted">
+                  Syncing with <code>{d.rcloneRemote}</code> through rclone bisync, every minute and
+                  about ten seconds after the assistant writes. If the provider rejects the
+                  credentials, the Status tab offers <b>Update credentials</b>.
+                </p>
+              </article>
+            </Show>
 
             <Show when={d.backend === "git"}>
               <article>
@@ -185,6 +222,48 @@ export default function Settings() {
                 <code>{d.newNote.folder ? `${d.newNote.folder}/` : "the vault root"}</code>
                 {" "}— {d.newNote.source === "vault" ? "your default location for new notes" : "Obsidian's default"}.
               </p>
+            </article>
+
+            {/* #3. Numbers first, so growth is something to look at rather
+                than guess at; compaction is a button because it needs about
+                the database's own size free while it runs. */}
+            <article>
+              <header>
+                <strong>Database</strong>
+              </header>
+              <p>
+                The index and sign-in data, in <code>app.sqlite</code> on the data volume:{" "}
+                <b>{fmtBytes(d.database.fileBytes + d.database.walBytes)}</b>
+                <Show when={d.database.reclaimableBytes > 0}>
+                  , of which {fmtBytes(d.database.reclaimableBytes)} is free space a compaction
+                  would return
+                </Show>
+                .
+              </p>
+              <table>
+                <tbody>
+                  <For each={d.database.rows}>
+                    {(r) => (
+                      <tr>
+                        <td>{r.label}</td>
+                        <td>{r.count === null ? "—" : r.count.toLocaleString()}</td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
+              <small class="muted">
+                Expired sessions and tokens are cleared daily. The index is rebuilt from the vault
+                on every start, so its size follows the vault, not time.
+              </small>
+              <p>
+                <button class="secondary" disabled={compacting()} aria-busy={compacting()} onClick={compact}>
+                  {compacting() ? "Compacting…" : "Compact Database"}
+                </button>
+              </p>
+              <Show when={compactNote()}>
+                <small>{compactNote()}</small>
+              </Show>
             </article>
 
             <article>

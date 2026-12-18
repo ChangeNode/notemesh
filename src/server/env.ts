@@ -180,3 +180,38 @@ export function detectOriginMismatch(
   if (host.toLowerCase() === configuredHost.toLowerCase()) return null;
   return { configured: configuredBaseUrl, reachedAt: host };
 }
+
+const reportedSettings = new Set<string>();
+
+/**
+ * An optional whole-number tuning variable, such as a cap or a threshold.
+ *
+ * Unset or blank gives the default. A value that is not a whole number, or
+ * falls outside `[min, max]`, is reported once in the log and the default is
+ * used instead. A typo in a tuning variable must not stop the server from
+ * booting, and must not quietly set a limit nobody meant — a cap of 0 would
+ * lock out the operator, and an unparsed value read as NaN would compare false
+ * against everything and switch the limit off. The bounds are what make both
+ * impossible.
+ *
+ * Read on each call rather than once, so a test can set the variable and see
+ * it; every caller here is cheap.
+ */
+export function intSetting(
+  name: string,
+  fallback: number,
+  bounds: { min: number; max: number },
+): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (Number.isSafeInteger(value) && value >= bounds.min && value <= bounds.max) return value;
+  if (!reportedSettings.has(name)) {
+    reportedSettings.add(name);
+    console.warn(
+      `[env] ${name}=${JSON.stringify(raw)} ignored: expected a whole number from ` +
+        `${bounds.min} to ${bounds.max}. Using the default, ${fallback}.`,
+    );
+  }
+  return fallback;
+}

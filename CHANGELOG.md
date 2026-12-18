@@ -44,6 +44,105 @@ Two labels appear inside entries:
 If a release is quiet, that is the information. The intent is that the rare
 entry needing your attention cannot get lost among routine ones.
 
+## 1.4.0 — 2026-12-18
+
+**Taking this update:** redeploy. Nothing else.
+
+### Added
+
+- **Addressed edits** (#65). An assistant can now change one part of a long
+  note by naming it, instead of quoting the text back or rewriting the note:
+  - `get_document_map` lists what can be named: headings with the extent of
+    their sections and the headings above them, block ids (`^id`), tables
+    with their columns, and frontmatter properties.
+  - `edit_section` replaces, appends to, prepends to or deletes a heading's
+    section, a block, or a property. A heading whose text repeats is named by
+    its path, such as `Projects > Notes`, or by its line.
+  - `read_table` and `edit_table` read a markdown table as rows of cells, and
+    append, insert, replace or delete rows without rewriting the table.
+  - `copy_note` duplicates a note, for instance a template.
+  - Every read that returns a note now returns its `version`, and every write
+    that names a note takes it back as `ifMatch`. If the note has changed
+    since it was read — in Obsidian, or by another assistant — the write is
+    refused and nothing changes.
+
+  With these the server offers 38 tools covering notes, attachments, daily
+  notes, search, properties, tasks, links and tags.
+
+- **Sync with cloud storage you already use** (#30), in **beta**. A third
+  way to connect the vault, beside Obsidian Sync and git: a folder in Dropbox, OneDrive, an
+  S3-compatible bucket, Backblaze B2, WebDAV or SFTP, kept in step by rclone
+  bisync. Key-based providers have a form in the setup wizard; Dropbox,
+  OneDrive and the rest are set up with `rclone config` on your own computer
+  and pasted in. See **Cloud storage vaults** in the README, including why
+  iCloud Drive is not supported. This changes nothing for an existing
+  instance: the backend is chosen once, at setup. Beta because it has been
+  tested against real rclone but not yet against every provider; keep another
+  copy of the vault until it has run well for you.
+
+- **Status tab: credentials for git, too.** When a git host rejected the
+  token, the Status tab used to show the Obsidian sign-in form, which could
+  not fix it. It now offers **Update credentials**, which reopens the setup
+  step with the vault in place. Cloud storage uses the same.
+
+### Changed
+
+- **claude.ai connectors stop asking to reconnect** (#68). Four causes on the
+  server side, each a reason for a client to drop its grant:
+  - Token checks no longer make a round trip through your public address.
+    The server used to fetch its own signing keys from `BASE_URL`, out
+    through Railway's edge, tunnel or proxy and back in. A hiccup on that trip
+    answered a valid token with 401, which is what makes a client discard its
+    grant. The keys are now read in-process.
+  - Access tokens last a week instead of an hour, so there are fewer renewals
+    to go wrong. Revocation does not depend on expiry: every request checks
+    the connector still exists. `ACCESS_TOKEN_TTL_SECONDS` sets it (see
+    **Optional settings** in the README).
+  - A client on the newer 2026-07-28 protocol that opens with a probe now gets
+    an empty 400, the signal that tells it to fall back to `initialize`. The
+    previous 400 looked like a modern error, and claude.ai sometimes stopped
+    there.
+  - `/.well-known/oauth-protected-resource/api/mcp`, the address RFC 9728
+    gives for this server's metadata, returns the metadata instead of the
+    dashboard's HTML.
+
+  Existing connectors keep their one-hour tokens until they next renew.
+
+- **The OAuth client cap is configurable** (#29). `MAX_OAUTH_CLIENTS` sets how
+  many clients may register (default 50, from 5 to 1000). The **Security** tab
+  shows the value in force, and a refused registration now says where to
+  revoke unused connectors instead of only "too many".
+
+- **Disk headroom thresholds are configurable** (#47). `DISK_WARN_BYTES` and
+  `DISK_CRITICAL_BYTES` move the warning and critical levels from their 100 MB
+  and 50 MB defaults, for a vault heavy with attachments or a host where
+  100 MB is nothing. The critical level is also the space a write must leave.
+  The Status tab, the assistant's alerts and `get_vault_info` state the values
+  in force.
+
+- **The database stays compact, and shows its size** (#3). The **Settings**
+  tab has a new **Database** section: the size of `app.sqlite`, how much of it
+  is free space, and row counts for the index and sign-in tables. Expired
+  sessions and tokens are cleared daily. Each index rebuild now merges the
+  full-text index afterwards instead of leaving it fragmented. **Compact
+  Database** returns free space to the volume; it is refused if the disk is
+  too full to do it safely.
+
+### Fixed
+
+- **Security** — dependency overrides raised to clear 42 of the 47 advisories
+  `pnpm audit --prod` reported since 1.3.1 (2 critical, 24 high). Only Hono
+  and its Node adapter reach the running server: the MCP SDK's HTTP transport
+  uses the adapter to convert each `/api/mcp` request. None of their advisories
+  apply to that use (no Hono router, mounts, CSRF middleware or WebSocket
+  upgrades), but both ship in the image, so they move to 4.13.27 and 2.1.13.
+  The critical and high advisories — Vite's dev server, node-tar, and
+  cross-spawn on Windows — are in build tooling and never run in the server.
+  node-tar moves a major, to 8; only nitro's build-time file tracer reaches
+  it, and the build and every test pass. The five left are moderate advisories
+  in `glob` and `minimatch`, also build tooling, fixed only in new majors that
+  vinxi does not accept.
+
 ## 1.3.1 — 2026-10-29
 
 **Taking this update:** redeploy. Nothing else.

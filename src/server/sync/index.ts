@@ -1,6 +1,7 @@
 import { getSetting } from "../db";
 import { supervisor } from "../ob/supervisor";
 import { gitBackend } from "./git";
+import { rcloneBackend } from "./rclone";
 import type { SyncBackend, SyncKind } from "./types";
 
 export * from "./types";
@@ -8,11 +9,13 @@ export * from "./types";
 // Which backend this instance was set up with. Defaults to Obsidian so an
 // instance configured before git support existed keeps working untouched.
 export function syncKind(): SyncKind {
-  return getSetting("sync_backend") === "git" ? "git" : "obsidian";
+  const kind = getSetting("sync_backend");
+  return kind === "git" || kind === "rclone" ? kind : "obsidian";
 }
 
 export function syncBackend(): SyncBackend {
-  return syncKind() === "git" ? gitBackend() : supervisor();
+  const kind = syncKind();
+  return kind === "git" ? gitBackend() : kind === "rclone" ? rcloneBackend() : supervisor();
 }
 
 // Idempotent boot hook: starts whichever backend this instance uses, once

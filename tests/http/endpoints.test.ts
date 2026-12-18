@@ -37,6 +37,7 @@ const PUBLIC_RPC = [
   "getClaimState",
   "setupChooseBackend",
   "setupGitRepo",
+  "setupRclone",
   "setupObsidianLogin",
   "setupListVaults",
   "setupConfigureVault",
@@ -64,6 +65,8 @@ const PROTECTED_RPC = [
   "stopSync",
   "restartSync",
   "rebuildIndex",
+  "compactDatabase",
+  "rcloneRecover",
   "reauth",
 ];
 
@@ -304,6 +307,7 @@ describe("OAuth discovery", () => {
     "/.well-known/openid-configuration",
     "/api/auth/.well-known/openid-configuration",
     "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/api/mcp",
   ])("serves %s without a session", async (path) => {
     const res = await fetch(`${server.url}${path}`);
     expect(res.status).toBe(200);
@@ -331,6 +335,60 @@ describe("OAuth discovery", () => {
     expect(pr.scopes_supported).toEqual(["vault:read", "vault:write"]);
     expect(pr.scopes_supported).not.toContain("offline_access");
     expect(pr.scopes_supported).not.toContain("openid");
+  });
+});
+
+describe("protected resource metadata", () => {
+  // RFC 9728 puts the metadata for <base>/api/mcp at the path-suffixed URL, and
+  // the document found there must name that exact resource (#68).
+  it("names the MCP endpoint as the resource at the path-suffixed URL", async () => {
+    const res = await fetch(`${server.url}/.well-known/oauth-protected-resource/api/mcp`);
+    expect((await res.json()).resource).toBe(`${server.url}/api/mcp`);
+  });
+});
+
+describe("protocol version negotiation", () => {
+  // A 2026-07-28 client opens with a modern request and falls back to
+  // initialize only when the 400 it gets is empty or not a modern JSON-RPC
+  // error. The SDK's 400 looked like one, and claude.ai sometimes stopped
+  // there (#68).
+  function post(version: string, method: string) {
+    return fetch(`${server.url}/api/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${apiKey}`,
+        "MCP-Protocol-Version": version,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method,
+        params:
+          method === "initialize"
+            ? { protocolVersion: version, capabilities: {}, clientInfo: { name: "t", version: "1" } }
+            : {},
+      }),
+    });
+  }
+
+  it("answers a probe at an unsupported revision with an empty 400", async () => {
+    const res = await post("2026-07-28", "server/discover");
+    expect(res.status).toBe(400);
+    expect(await res.text()).toBe("");
+  });
+
+  it("still lets that client initialize, which negotiates down", async () => {
+    const res = await post("2026-07-28", "initialize");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"protocolVersion"');
+  });
+
+  it("serves a supported revision as before", async () => {
+    const res = await post("2025-11-25", "tools/list");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("read_note");
   });
 });
 

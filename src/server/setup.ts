@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { getRequestEvent } from "solid-js/web";
 import { deleteSetting, getSetting, setSetting } from "./db";
 import { env, detectOriginMismatch, type OriginMismatch } from "./env";
@@ -21,6 +22,19 @@ import { SETTINGS_SYNC_CATEGORIES } from "./ob/settings-sync";
 import { requireAdmin } from "./session";
 import { probeRemote, cloneVault, repoDisplayName } from "./sync/git";
 import { storeGitCredentials, clearGitCredentials } from "./sync/git-credentials";
+import {
+  checkRemote,
+  confFromForm,
+  isEncryptedConf,
+  parseConf,
+  remoteSpec,
+  storeRcloneConfig,
+  FORM_REMOTE_NAME,
+  type FormFields,
+} from "./sync/rclone-config";
+import { runRclone, obscure, looksLikeRcloneAuthFailure } from "./sync/rclone-exec";
+import { markResyncDue } from "./sync/rclone";
+import { audit } from "./audit";
 
 export type SetupStage =
   | "admin" // no admin account yet — wizard step 1
@@ -28,6 +42,7 @@ export type SetupStage =
   | "obsidian-login" // Obsidian backend: account not linked
   | "vault" // Obsidian backend: logged in, vault not chosen
   | "git" // git backend: repo not linked
+  | "rclone" // rclone backend: remote not linked
   | "timezone" // vault works; "today" not yet pinned to a zone
   | "notifications" // told how they will hear about security fixes
   | "done";
@@ -37,8 +52,8 @@ async function computeStage(): Promise<SetupStage> {
   if (!(await isSetupComplete())) return "admin";
   const backend = getSetting("sync_backend");
   if (!backend) return "backend";
-  if (backend === "git") {
-    if (getSetting("vault_configured") !== "true") return "git";
+  if (backend === "git" || backend === "rclone") {
+    if (getSetting("vault_configured") !== "true") return backend;
   } else {
     if (getSetting("obsidian_logged_in") !== "true") return "obsidian-login";
     if (getSetting("vault_configured") !== "true") return "vault";
@@ -83,14 +98,16 @@ export async function acknowledgeNotifications(): Promise<{ ok: boolean }> {
 // Same stage, plus the chosen backend, so the wizard can number its steps: the
 // Obsidian path has one more than the git path, and which one is in play isn't
 // derivable from a stage that both paths share.
+export type BackendChoice = "obsidian" | "git" | "rclone";
+
 export async function getSetupProgress(): Promise<{
   stage: SetupStage;
-  backend: "obsidian" | "git" | null;
+  backend: BackendChoice | null;
 }> {
   "use server";
   const stage = await getSetupStage();
   const backend = getSetting("sync_backend");
-  return { stage, backend: backend === "git" ? "git" : backend ? "obsidian" : null };
+  return { stage, backend: backend === "git" || backend === "rclone" ? backend : backend ? "obsidian" : null };
 }
 
 /**
@@ -114,10 +131,10 @@ export async function relinkVault(): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-export async function setupChooseBackend(kind: "obsidian" | "git"): Promise<{ ok: boolean }> {
+export async function setupChooseBackend(kind: BackendChoice): Promise<{ ok: boolean }> {
   "use server";
   await requireAdmin();
-  setSetting("sync_backend", kind === "git" ? "git" : "obsidian");
+  setSetting("sync_backend", kind === "git" || kind === "rclone" ? kind : "obsidian");
   return { ok: true };
 }
 
@@ -164,6 +181,100 @@ export async function setupGitRepo(
   }
 
   setSetting("vault_name", repoDisplayName(url));
+  setSetting("vault_configured", "true");
+  syncBackend().resetAndStart();
+  return { ok: true };
+}
+
+export type RcloneSetupInput =
+  | { mode: "form"; fields: FormFields & { password?: string }; folder: string }
+  | { mode: "paste"; config: string; remoteName: string; folder: string };
+
+const MAX_PASTED_CONFIG = 64 * 1024;
+
+/**
+ * Link an rclone remote as the vault: from the form (key-based providers) or
+ * a pasted rclone.conf (everything else, Dropbox and OneDrive included, set up
+ * with `rclone config` on a machine that has a browser).
+ *
+ * The remote is probed before anything is stored, so a wrong key or a typo in
+ * the folder is reported here rather than as a failing sync. The vault folder
+ * must be empty, as for git — unless this instance already synced with rclone
+ * and is relinking after a credential change, in which case the first run is
+ * a --resync, which copies both ways and deletes nothing.
+ */
+export async function setupRclone(input: RcloneSetupInput): Promise<GitSetupResult> {
+  "use server";
+  const session = await requireAdmin();
+  let conf: string;
+  let name: string;
+  try {
+    if (input.mode === "form") {
+      const fields = { ...input.fields };
+      if (fields.provider === "webdav" || fields.provider === "sftp") {
+        if (!fields.password) return { ok: false, message: "Password is required." };
+        fields.obscuredPass = await obscure(fields.password);
+      }
+      delete fields.password;
+      conf = confFromForm(fields);
+      name = FORM_REMOTE_NAME;
+    } else {
+      if (input.config.length > MAX_PASTED_CONFIG) return { ok: false, message: "That config is too large." };
+      if (isEncryptedConf(input.config)) {
+        return {
+          ok: false,
+          message:
+            "That config is encrypted with an rclone config password. Paste the output of " +
+            "`rclone config show` instead, which prints it decrypted; it is encrypted again here.",
+        };
+      }
+      conf = input.config.replace(/\r\n/g, "\n").trim() + "\n";
+      name = input.remoteName.trim();
+    }
+  } catch (e: unknown) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+  const problem = checkRemote(parseConf(conf), name);
+  if (problem) return { ok: false, message: problem };
+  const folder = input.folder.trim();
+  if (/[\r\n]/.test(folder) || folder.split("/").includes("..")) {
+    return { ok: false, message: "The folder must be a plain path inside the remote." };
+  }
+  const remote = remoteSpec(name, folder);
+
+  const relinking = getSetting("rclone_conf") !== undefined;
+  let entries: string[] = [];
+  try {
+    entries = fs.readdirSync(env.vaultDir);
+  } catch {
+    // created on the first run
+  }
+  if (entries.length && !relinking) {
+    return {
+      ok: false,
+      message:
+        "The vault directory already has files in it (from a previous setup). " +
+        "Reset the volume, or redeploy with an empty one, before linking a remote.",
+    };
+  }
+
+  // mkdir is idempotent and creates a missing folder (or bucket path); lsf
+  // then proves the credentials can list it.
+  const mk = await runRclone(["mkdir", remote], { conf, timeoutMs: 60_000 });
+  const ls = mk.ok ? await runRclone(["lsf", "--max-depth", "1", remote], { conf, timeoutMs: 60_000 }) : mk;
+  if (!ls.ok) {
+    return {
+      ok: false,
+      message: looksLikeRcloneAuthFailure(ls.combined)
+        ? "The remote rejected those credentials."
+        : lastLines(ls.combined) || "Could not reach the remote.",
+    };
+  }
+
+  storeRcloneConfig(conf, remote);
+  markResyncDue();
+  audit("rclone.link", { user: session.user.id, remote, relink: relinking });
+  setSetting("vault_name", remote);
   setSetting("vault_configured", "true");
   syncBackend().resetAndStart();
   return { ok: true };

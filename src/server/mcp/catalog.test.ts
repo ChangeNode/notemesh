@@ -192,9 +192,19 @@ describe("tool definitions, as a client reads them", () => {
       // Every tool that can write says whether it can discard content.
       if (!ro) expect(t.annotations!.destructiveHint, `${t.name} says whether it is destructive`).toBeTypeOf("boolean");
     }
-    // The five that can lose content a person wrote, and only those.
+    // The ones that can lose content a person wrote, and only those. The two
+    // addressed edits are here because a replace or delete takes a section or
+    // a row the caller named but did not quote.
     const destructive = (await catalog()).filter((t) => t.annotations!.destructiveHint).map((t) => t.name).sort();
-    expect(destructive).toEqual(["delete_folder", "delete_note", "move_folder", "move_note", "update_note"]);
+    expect(destructive).toEqual([
+      "delete_folder",
+      "delete_note",
+      "edit_section",
+      "edit_table",
+      "move_folder",
+      "move_note",
+      "update_note",
+    ]);
   });
 });
 

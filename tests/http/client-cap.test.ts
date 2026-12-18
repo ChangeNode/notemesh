@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import path from "node:path";
-import { startServer, type Server } from "./harness";
+import { claimAdmin, markConfigured, rpc, startServer, type Server } from "./harness";
 
 // auth.ts derives the session secret from ENCRYPTION_KEY at module load, so
 // importing it for one constant needs a key in this process — separate from the
 // one the spawned server generates for itself. Imported dynamically because the
 // variable has to be set first.
 process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
-const { MAX_OAUTH_CLIENTS } = await import("~/server/auth");
+const { DEFAULT_MAX_OAUTH_CLIENTS } = await import("~/server/auth");
 
 /**
  * The cap on anonymous dynamic client registration.
@@ -38,9 +38,9 @@ afterAll(async () => {
 });
 
 /** Fill the client table to `count` rows, bypassing HTTP and its rate limit. */
-async function seedClients(count: number) {
+async function seedClients(count: number, s: Server = server) {
   const { default: Database } = await import("better-sqlite3");
-  const db = new Database(path.join(server.dataDir, "app.sqlite"));
+  const db = new Database(path.join(s.dataDir, "app.sqlite"));
   const insert = db.prepare(
     `INSERT INTO "oauthClient" (id, clientId, redirectUris, disabled, createdAt, updatedAt, name)
      VALUES (?, ?, ?, 0, ?, ?, ?)`,
@@ -64,10 +64,10 @@ async function seedClients(count: number) {
   db.close();
 }
 
-function register(name: string) {
-  return fetch(`${server.url}/api/auth/oauth2/register`, {
+function register(name: string, s: Server = server) {
+  return fetch(`${s.url}/api/auth/oauth2/register`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: server.url },
+    headers: { "Content-Type": "application/json", Origin: s.url },
     body: JSON.stringify({
       client_name: name,
       redirect_uris: ["https://example.com/cb"],
@@ -86,7 +86,7 @@ describe("anonymous client registration", () => {
   });
 
   it("is refused once the instance is full", async () => {
-    await seedClients(MAX_OAUTH_CLIENTS);
+    await seedClients(DEFAULT_MAX_OAUTH_CLIENTS);
 
     const res = await register("one-too-many");
     expect(res.status).toBe(429);
@@ -94,5 +94,45 @@ describe("anonymous client registration", () => {
     // rate limiter's "Too many requests", which is what made the first version
     // of this test pass with the cap removed.
     expect(JSON.stringify(await res.json())).toMatch(/too many registered oauth clients/i);
+  }, 60_000);
+});
+
+describe("MAX_OAUTH_CLIENTS (#29)", () => {
+  it("moves the cap, says what to do at it, and shows it on the Security tab", async () => {
+    const small = await startServer({ MAX_OAUTH_CLIENTS: "10" });
+    try {
+      // The first registration creates Better Auth's tables; seeding first
+      // would find none.
+      expect((await register("first", small)).status).toBe(201);
+      await seedClients(8, small);
+      expect((await register("tenth", small)).status).toBe(201);
+
+      const res = await register("eleventh", small);
+      expect(res.status).toBe(429);
+      const message = JSON.stringify(await res.json());
+      expect(message).toMatch(/too many registered oauth clients on this instance \(limit 10\)/i);
+      expect(message).toContain("Status tab");
+      expect(message).toContain("MAX_OAUTH_CLIENTS");
+
+      const cookie = await claimAdmin(small);
+      await markConfigured(small);
+      const page = await rpc(small, "getSecurityPage", [], cookie);
+      expect((page.body.result as { maxOAuthClients: number }).maxOAuthClients).toBe(10);
+    } finally {
+      await small.stop();
+    }
+  }, 60_000);
+
+  it("ignores a value that would lock registration out, and keeps the default", async () => {
+    const locked = await startServer({ MAX_OAUTH_CLIENTS: "0" });
+    try {
+      expect((await register("still-allowed", locked)).status).toBe(201);
+      const cookie = await claimAdmin(locked);
+      await markConfigured(locked);
+      const page = await rpc(locked, "getSecurityPage", [], cookie);
+      expect((page.body.result as { maxOAuthClients: number }).maxOAuthClients).toBe(DEFAULT_MAX_OAUTH_CLIENTS);
+    } finally {
+      await locked.stop();
+    }
   }, 60_000);
 });

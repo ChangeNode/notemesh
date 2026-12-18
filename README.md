@@ -1,5 +1,12 @@
 # NoteMesh
 
+[![Watch the NoteMesh introduction](https://img.youtube.com/vi/rnPVV98Lu2M/maxresdefault.jpg)](https://www.youtube.com/watch?v=rnPVV98Lu2M)
+
+▶ **[Watch the introduction](https://www.youtube.com/watch?v=rnPVV98Lu2M)**, or
+the [full NoteMesh playlist](https://www.youtube.com/playlist?list=PLUT1MufZhNJE)
+(six videos: setup in under five minutes, connecting Claude and ChatGPT, and
+one memory shared across all your agents).
+
 **Talk to your Obsidian vault from an AI assistant.**
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/notemesh?referralCode=changenode&utm_medium=integration&utm_source=template&utm_campaign=generic)
@@ -7,8 +14,10 @@
 NoteMesh is a self-hosted MCP server for your Obsidian vault. It joins your vault
 as another sync client — either through [Obsidian
 Sync](https://obsidian.md/sync) using Obsidian's official [headless sync
-client](https://github.com/obsidianmd/obsidian-headless), or through **any git
-remote** — so the server keeps a live, continuously-updating copy of your notes.
+client](https://github.com/obsidianmd/obsidian-headless), through **any git
+remote**, or through **cloud storage you already use** (Dropbox, OneDrive, S3,
+B2, WebDAV, SFTP, via rclone) — so the server keeps a live, continuously-updating
+copy of your notes.
 It then exposes that vault over
 the [Model Context Protocol](https://modelcontextprotocol.io), so MCP clients
 (Claude, Codex, ChatGPT, MCP Inspector, …) can search, read, and edit your notes.
@@ -19,8 +28,8 @@ Deploy it to [Railway](https://railway.com) and it's a private, single-user
 server that only you can connect to.
 
 **Requirements:** a place to run it, plus one way for the vault to reach the
-server — either an Obsidian Sync subscription or a git repository holding your
-vault. You pick which during setup.
+server — an Obsidian Sync subscription, a git repository holding your vault, or
+a folder in cloud storage. You pick which during setup.
 
 With the git backend every change an assistant makes lands as its own commit,
 authored as `notemesh`, so `git log --author=notemesh` shows you exactly what it
@@ -37,7 +46,8 @@ The tool surface mirrors the official Obsidian CLI's vault commands:
 
 | Group | Tools |
 | --- | --- |
-| Files | `read_note`, `list_notes`, `list_directory`, `list_folders`, `create_note`, `edit_note`, `preview_edit`, `update_note`, `append_to_note`, `prepend_to_note`, `move_note`, `move_folder`, `delete_note`*, `delete_folder`* |
+| Files | `read_note`, `list_notes`, `list_directory`, `list_folders`, `create_note`, `edit_note`, `preview_edit`, `update_note`, `append_to_note`, `prepend_to_note`, `copy_note`, `move_note`, `move_folder`, `delete_note`*, `delete_folder`* |
+| Structured edits | `get_document_map`, `edit_section` (a heading's section, a `^block`, or a property), `read_table`, `edit_table` (table rows) |
 | Attachments | `list_attachments`, `read_attachment` (images, PDFs and other non-markdown files) |
 | Daily notes | `daily_note` (read / append / prepend / path) — the folder and filename format come from your vault's own Daily Notes settings* |
 | Search | `search_vault` (full-text over titles, headings, and bodies) |
@@ -187,6 +197,66 @@ what follows is the same thing for reference.
 - **Anything with a bearer token** — create an API key on the **Setup** tab and
   send it as `Authorization: Bearer <key>` (or `x-api-key: <key>`).
 
+## Cloud storage vaults (rclone)
+
+> **Beta.** CI runs real rclone bisync on every change, but between local
+> folders; not every provider has been tried. Keep another copy of the vault
+> (Obsidian on a device that syncs the same folder counts) until it has run
+> well for you, and report problems as GitHub issues.
+
+Pick **Cloud storage** during setup to sync with a vault folder you already keep
+in Dropbox, OneDrive, an S3-compatible bucket (AWS, Cloudflare R2, Wasabi,
+MinIO), Backblaze B2, WebDAV (Nextcloud, ownCloud) or SFTP — no subscription and
+no git. The server runs [rclone bisync](https://rclone.org/bisync/) between its
+copy and that folder.
+
+There are two ways to give it access:
+
+- **Keys** — a form for the providers that sign in with a key or password: S3,
+  B2, WebDAV and SFTP. Nothing expires and nothing needs a browser.
+- **Paste a config** — for everything else, Dropbox and OneDrive included.
+  Their sign-in opens a browser, which this server does not have, so do it once
+  on your own computer: install rclone, run `rclone config`, add the remote
+  and sign in, then paste the file `rclone config file` names into the
+  wizard. Any of rclone's 70-odd providers works this way.
+
+Both are stored AES-256-GCM encrypted. rclone needs the config as a file while
+it runs, and rewrites it when it renews a Dropbox or OneDrive token, so it is
+written to `/data/rclone/rclone.conf` (mode 0600) for each run and the renewed
+token is encrypted back into the database afterwards. Remotes that point at the
+server's own disk (rclone's `local` type) are refused.
+
+How it behaves:
+
+- **Writes land on disk immediately** and reach the remote on the next run:
+  about ten seconds after the assistant stops writing, and every minute in any
+  case for changes from your other devices.
+- **Conflicts keep both versions.** When the same note changed on both sides
+  between runs, the newer version keeps its name and the other is saved beside
+  it as `Note.conflict1.md`, on both sides. The Status tab lists it, and your
+  assistant is told.
+- **Per-device clutter stays behind.** `.obsidian/workspace*.json`,
+  `.obsidian/cache`, `.trash` and `.DS_Store` are not synced; the rest of
+  `.obsidian`, which `daily_note` reads, is.
+- **bisync can pause itself.** If its record of the last run is lost, or a
+  run would delete more than half the files on one side — how a dropped
+  connection or a renamed top folder looks — it stops rather than guess. The
+  Status tab then offers **Resync**, which copies each side to the other and
+  deletes nothing, or **Apply deletions**, for when you meant it. Its record
+  is kept on the volume, so a redeploy does not cause this.
+- **Credentials that stop working** (a revoked key, an expired sign-in) pause
+  sync with **Update credentials** on the Status tab, which reopens the setup
+  step with your vault in place.
+
+If you prefer rclone's own tools, `railway ssh` opens a shell in the running
+container, where `rclone --config /data/rclone/rclone.conf …` works against
+the same configuration.
+
+**iCloud Drive is not supported, by design.** rclone's iCloud backend is
+experimental, accepts only your full Apple ID password (not an app-specific
+one), and needs an interactive sign-in again every 30 days — so the server
+would hold the key to your whole Apple account and still stop syncing monthly.
+
 ## How writes propagate (read this before testing)
 
 The server keeps **its own replica** of your vault at `$DATA_DIR/vault`. MCP
@@ -213,7 +283,7 @@ against the path reported by `get_vault_info` (`vaultPath`), not another copy.
 | Note indexed | 1 MB | larger notes are listed (with `indexed: false`) and readable, but absent from search, tags, tasks and links |
 | Note read or written | 10 MB | `read_note` pages through it; `create_note`, `edit_note`, `update_note`, `append_to_note` and `prepend_to_note` refuse a result over the limit |
 | Full replace | one read window | `update_note` on a note over 2,000 lines or 100 KB needs `expectedLines`, the `totalLines` that `read_note` reported |
-| Disk headroom | warns under 100 MB free, critical under 50 MB | a write that would leave less than the reserve (50 MB, or the index database's size if larger) is refused with a message naming the fix |
+| Disk headroom | warns under 100 MB free, critical under 50 MB (both adjustable, see **Optional settings**) | a write that would leave less than the reserve (the critical threshold, or the index database's size if larger) is refused with a message naming the fix |
 | Request body | 4 MB | `/api/mcp` — the ceiling on a single `create_note`/`update_note` |
 
 The data volume is the hard ceiling: Railway does not grow it on its own, and a
@@ -249,8 +319,8 @@ The Railway template keeps building from this repository's `Dockerfile`, and
 its update flow is unchanged; the image is for pinning an exact version, for
 Railway's deploy-from-image option, for any other Docker host, and for the
 registry listings. It is the same image CI builds and checks on every push:
-`tini` as PID 1, the server running as the unprivileged `node` user, git and
-git-lfs and the Obsidian CLI included. It needs a volume at `/data` and an
+`tini` as PID 1, the server running as the unprivileged `node` user, git,
+git-lfs, rclone and the Obsidian CLI included. It needs a volume at `/data` and an
 `ENCRYPTION_KEY`; `BASE_URL` is the public origin the server is reached at.
 
 ```bash
@@ -277,12 +347,28 @@ something the model can see — MCP clients do not fetch links out of tool
 results. Reading a JPEG as
 text previously produced a 12 MB response of replacement characters.
 
+## Optional settings
+
+Nothing here needs setting. Each is an environment variable on the service
+(Railway: **Variables**), read at boot, with a default that suits a personal
+vault. A value that is not a whole number in range is ignored with a warning in
+the log, and the default applies.
+
+| Variable | Default | Range | What it does |
+| --- | --- | --- | --- |
+| `ACCESS_TOKEN_TTL_SECONDS` | `604800` (7 days) | 300 – 1209600 | Lifetime of an OAuth access token. Revoking a connector ends its access on the next request regardless. |
+| `MAX_OAUTH_CLIENTS` | `50` | 5 – 1000 | Most OAuth clients that may register. Unused clients older than a day are pruned before the count. The **Security** tab shows the value in force. |
+| `DISK_WARN_BYTES` | `100000000` (100 MB) | 1 MB – 1 TB | Free space below which the Status tab and every tool result warn. Kept above the critical threshold: if it is not, it becomes twice that. |
+| `DISK_CRITICAL_BYTES` | `50000000` (50 MB) | 1 MB – 1 TB | Free space below which the warning turns critical. Also the least a write must leave free, or the index database's size if larger. |
+
 ## Security model
 
 - Credentials stored depend on the backend. Obsidian Sync needs your **account
   password**, because the sync client re-authenticates with it. Git needs only a
   **scoped access token** for one repository, which you can revoke without
-  touching anything else. Both are AES-256-GCM encrypted at rest.
+  touching anything else. Cloud storage needs the provider's key, or rclone's
+  token for Dropbox and OneDrive, which you can revoke at the provider. All
+  are AES-256-GCM encrypted at rest.
 - Single-user: exactly one admin account. Sign-up is open only while the
   instance is unclaimed **and** the process has been up for less than 30
   minutes; after that the server locks down and a restart is required to
@@ -297,6 +383,10 @@ text previously produced a 12 MB response of replacement characters.
   opt-in setting on top of that.
 - Path traversal, symlinks, and the `.obsidian` config directory are blocked
   from all MCP file operations.
+- OAuth access tokens last a week (`ACCESS_TOKEN_TTL_SECONDS`), refresh tokens
+  thirty days. Expiry is not what ends a revoked connector's access: every
+  request checks that the client still exists, so revoking it on the
+  **Status** tab takes effect on its next call.
 - Only *failed* authentication is throttled. A request carrying a valid API key
   or OAuth token is never rate-limited, so a busy agent is unaffected; the limit
   exists to damp anonymous probing.

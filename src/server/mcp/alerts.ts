@@ -5,7 +5,7 @@ import { extraAdminAccounts } from "../claim";
 import { obsidianAccountState } from "../ob/credentials";
 import { env, detectInsecureBaseUrl, detectOriginMismatch } from "../env";
 import { indexerStatus } from "../vault/indexer";
-import { lastDiskLevel, type DiskLevel } from "../vault/disk";
+import { diskThresholds, lastDiskLevel, thresholdLabel, type DiskLevel } from "../vault/disk";
 import { takeNotices } from "../notices";
 import { fenceInline } from "./boundary";
 
@@ -116,7 +116,7 @@ const P = ALERT_PREFIX;
  */
 export function alertsFrom(s: AlertSnapshot): Alert[] {
   const out: Alert[] = [];
-  const which = s.sync.kind === "git" ? "git" : "Obsidian";
+  const which = s.sync.kind === "git" ? "git" : s.sync.kind === "rclone" ? "cloud storage" : "Obsidian";
 
   if (s.sync.state === "needs-reauth") {
     out.push({
@@ -149,6 +149,14 @@ export function alertsFrom(s: AlertSnapshot): Alert[] {
       });
     }
   }
+  if (s.sync.state === "needs-resync") {
+    out.push({
+      level: "error",
+      text:
+        `${P} sync is paused: rclone stopped to protect the files and needs a decision on the Status tab. ` +
+        `Notes written here are durable but will not reach other devices until then.`,
+    });
+  }
   if (s.sync.state === "needs-setup" || !s.vaultConfigured) {
     out.push({ level: "error", text: `${P} no vault is linked. Finish setup on the dashboard before writing.` });
   }
@@ -161,12 +169,12 @@ export function alertsFrom(s: AlertSnapshot): Alert[] {
   if (s.disk === "critical") {
     out.push({
       level: "error",
-      text: `${P} the data volume has under 50 MB free; writes that would not leave room for the index are refused. Grow the Railway volume now, while the resize is still live.`,
+      text: `${P} the data volume has under ${thresholdLabel(diskThresholds().criticalBytes)} free; writes that would not leave room for the index are refused. Grow the Railway volume now, while the resize is still live.`,
     });
   } else if (s.disk === "warn") {
     out.push({
       level: "warn",
-      text: `${P} the data volume has under 100 MB free. Grow the Railway volume before it fills: the resize is live now and forces a restart at 100%.`,
+      text: `${P} the data volume has under ${thresholdLabel(diskThresholds().warnBytes)} free. Grow the Railway volume before it fills: the resize is live now and forces a restart at 100%.`,
     });
   }
   if (s.index.lastRebuildError !== null) {

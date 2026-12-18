@@ -40,6 +40,7 @@ const PUBLIC = new Set([
   "getClaimState",
   "setupChooseBackend",
   "setupGitRepo",
+  "setupRclone",
   "setupObsidianLogin",
   "setupListVaults",
   "setupConfigureVault",
@@ -82,6 +83,8 @@ const HANDLERS: Record<string, () => Promise<Handler>> = {
   stopSync: async () => (await import("~/server/admin")).stopSync,
   restartSync: async () => (await import("~/server/admin")).restartSync,
   rebuildIndex: async () => (await import("~/server/admin")).rebuildIndex,
+  compactDatabase: async () => (await import("~/server/admin")).compactDatabase,
+  rcloneRecover: async () => (await import("~/server/admin")).rcloneRecover,
   reauth: async () => (await import("~/server/admin")).reauth,
 
   // ---- Setup wizard ----
@@ -91,6 +94,7 @@ const HANDLERS: Record<string, () => Promise<Handler>> = {
   relinkVault: async () => (await import("~/server/setup")).relinkVault,
   setupChooseBackend: async () => (await import("~/server/setup")).setupChooseBackend,
   setupGitRepo: async () => (await import("~/server/setup")).setupGitRepo,
+  setupRclone: async () => (await import("~/server/setup")).setupRclone,
   setupObsidianLogin: async () => (await import("~/server/setup")).setupObsidianLogin,
   setupListVaults: async () => (await import("~/server/setup")).setupListVaults,
   setupConfigureVault: async () => (await import("~/server/setup")).setupConfigureVault,

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { db } from "../db";
-import { env } from "../env";
+import { env, intSetting } from "../env";
 import { VaultPathError, assertDescriptorInVault, formatBytes, toVaultRelative } from "./paths";
 import { recordLocalModification } from "./modified";
 
@@ -35,8 +35,11 @@ export interface DiskStatus {
      * roomy vault.
      */
     sharedWithRoot: boolean;
-    /** ok, warn under DISK_WARN_BYTES available, critical under DISK_CRITICAL_BYTES. */
+    /** ok, warn under warnBytes available, critical under criticalBytes. */
     level: DiskLevel;
+    /** The thresholds in force, so a page can state them rather than assume the defaults. */
+    warnBytes: number;
+    criticalBytes: number;
   } | null;
   /** What this deployment accounts for, from the index and the database file. */
   vaultBytes: number;
@@ -64,13 +67,15 @@ function filesystemStatus(): DiskStatus["filesystem"] {
       // Cannot tell; assume a dedicated volume rather than caveat wrongly.
     }
 
+    const thresholds = diskThresholds();
     return {
       totalBytes,
       availableBytes,
       usedBytes,
       percentUsed: Math.round((usedBytes / totalBytes) * 100),
       sharedWithRoot,
-      level: diskLevel(availableBytes),
+      level: diskLevel(availableBytes, thresholds),
+      ...thresholds,
     };
   } catch {
     // statfs is not available everywhere, and a missing figure is better than
@@ -117,16 +122,53 @@ export function diskStatus(): DiskStatus {
  * volume. This is a markdown vault: 100 MB is a great many notes, and a
  * percentage reads wrong at both ends — 10% of a 0.5 GB Free volume is
  * 50 MB, 10% of a 50 GB Pro one is more than most vaults. Decimal, as disks
- * are sold. Overrides are #47, not done until someone asks.
+ * are sold.
+ *
+ * DISK_WARN_BYTES and DISK_CRITICAL_BYTES override them (#47), for a vault
+ * heavy with attachments or a host where 100 MB is nothing. Critical is also
+ * the floor of the write reserve, so it is what a write must leave behind.
  */
-export const DISK_WARN_BYTES = 100 * 1000 * 1000;
-export const DISK_CRITICAL_BYTES = 50 * 1000 * 1000;
+export const DEFAULT_DISK_WARN_BYTES = 100 * 1000 * 1000;
+export const DEFAULT_DISK_CRITICAL_BYTES = 50 * 1000 * 1000;
+
+export interface DiskThresholds {
+  warnBytes: number;
+  criticalBytes: number;
+}
+
+const THRESHOLD_BOUNDS = { min: 1000 * 1000, max: 1000 * 1000 * 1000 * 1000 };
+let reportedInvertedThresholds = false;
+
+export function diskThresholds(): DiskThresholds {
+  const criticalBytes = intSetting("DISK_CRITICAL_BYTES", DEFAULT_DISK_CRITICAL_BYTES, THRESHOLD_BOUNDS);
+  let warnBytes = intSetting("DISK_WARN_BYTES", DEFAULT_DISK_WARN_BYTES, THRESHOLD_BOUNDS);
+  // Raising only the critical threshold past the default warning — the
+  // natural thing to do on a big volume — would leave no warning band at all:
+  // the first sign of trouble would be refused writes. Warn then starts at
+  // twice critical, the default ratio, and the log says so.
+  if (warnBytes <= criticalBytes) {
+    if (!reportedInvertedThresholds) {
+      reportedInvertedThresholds = true;
+      console.warn(
+        `[disk] the warning threshold (${warnBytes} bytes) is not above the critical one ` +
+          `(${criticalBytes} bytes); warning at ${criticalBytes * 2} bytes instead.`,
+      );
+    }
+    warnBytes = criticalBytes * 2;
+  }
+  return { warnBytes, criticalBytes };
+}
+
+/** A threshold for a sentence: "50 MB", not "50.0 MB". */
+export function thresholdLabel(bytes: number): string {
+  return formatBytes(bytes).replace(".0 ", " ");
+}
 
 export type DiskLevel = "ok" | "warn" | "critical";
 
-export function diskLevel(availableBytes: number): DiskLevel {
-  if (availableBytes < DISK_CRITICAL_BYTES) return "critical";
-  if (availableBytes < DISK_WARN_BYTES) return "warn";
+export function diskLevel(availableBytes: number, t: DiskThresholds = diskThresholds()): DiskLevel {
+  if (availableBytes < t.criticalBytes) return "critical";
+  if (availableBytes < t.warnBytes) return "warn";
   return "ok";
 }
 
@@ -141,7 +183,7 @@ export function headroom(): DiskStatus["filesystem"] {
  * vault whose notes fit but whose index cannot checkpoint is wedged too.
  */
 export function reserveBytes(): number {
-  return Math.max(DISK_CRITICAL_BYTES, databaseBytesOnDisk());
+  return Math.max(diskThresholds().criticalBytes, databaseBytesOnDisk());
 }
 
 function where(f: NonNullable<DiskStatus["filesystem"]>): string {

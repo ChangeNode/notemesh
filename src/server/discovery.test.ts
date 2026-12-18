@@ -34,6 +34,8 @@ describe("openid configuration", () => {
 describe("protected resource metadata", () => {
   it("serves the resource document the MCP spec requires", () => {
     expect(discoveryEndpoint("/.well-known/oauth-protected-resource")).toBe("protected-resource");
+    // RFC 9728's path-suffixed form for the resource <base>/api/mcp (#68).
+    expect(discoveryEndpoint("/.well-known/oauth-protected-resource/api/mcp")).toBe("protected-resource");
   });
 });
 

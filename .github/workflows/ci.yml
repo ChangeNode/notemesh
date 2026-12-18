@@ -6,9 +6,16 @@ on:
   pull_request:
   # A branch can be run by hand: gh workflow run ci.yml --ref <branch>.
   workflow_dispatch:
+  # Advisories are published against dependencies that have not changed, so
+  # an audit that runs only on push and pull request goes quiet exactly when
+  # the repo does. 47 arrived unseen between 1.3.1 and the next look. The
+  # weekly run audits main and nothing else; GitHub emails the failure.
+  schedule:
+    - cron: "23 17 * * 1"
 
 jobs:
   test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,6 +56,18 @@ jobs:
       # server module reached the browser bundle.
       - name: Build
         run: pnpm build
+
+      # The rclone backend's tests use a fake binary, except one that runs real
+      # bisync between two local folders, so a flag rclone does not accept
+      # fails here rather than on a deployment. The same release and checksum
+      # the Dockerfile pins.
+      - name: Install rclone for the bisync test
+        run: |
+          zip=rclone-v1.76.1-linux-amd64.zip
+          curl -fsSLo "/tmp/$zip" "https://downloads.rclone.org/v1.76.1/$zip"
+          echo "76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31  /tmp/$zip" | sha256sum -c -
+          unzip -q "/tmp/$zip" -d /tmp/rclone
+          echo "RCLONE_REAL_BIN=/tmp/rclone/rclone-v1.76.1-linux-amd64/rclone" >> "$GITHUB_ENV"
 
       - name: Test
         run: pnpm test
@@ -94,6 +113,7 @@ jobs:
   # matter and are cheap to check: that it boots, and that tini is PID 1 with
   # node as its child and reaps orphans — the reason tini is there at all.
   image:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

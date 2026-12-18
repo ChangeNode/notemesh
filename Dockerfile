@@ -23,6 +23,29 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && git lfs install --system
 RUN npm install -g obsidian-headless@0.0.14
+# rclone is for the rclone sync backend (bisync to Dropbox, OneDrive, S3, B2,
+# WebDAV, SFTP and the rest). Pinned and checked against the release's
+# SHA256SUMS rather than taken from Debian, whose package lags by years and
+# predates the bisync flags the backend depends on (--recover, --max-lock and
+# --conflict-resolve arrived in 1.66).
+ARG NM_RCLONE_RELEASE=1.76.1
+ARG TARGETARCH
+RUN set -eu; \
+    arch="${TARGETARCH:-amd64}"; \
+    case "$arch" in \
+      amd64) sum=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31 ;; \
+      arm64) sum=3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698 ;; \
+      *) echo "no rclone checksum for $arch" >&2; exit 1 ;; \
+    esac; \
+    apt-get update && apt-get install -y --no-install-recommends curl unzip; \
+    zip="rclone-v${NM_RCLONE_RELEASE}-linux-${arch}.zip"; \
+    curl -fsSLo "/tmp/$zip" "https://downloads.rclone.org/v${NM_RCLONE_RELEASE}/$zip"; \
+    echo "$sum  /tmp/$zip" | sha256sum -c -; \
+    unzip -q "/tmp/$zip" -d /tmp/rclone; \
+    install -m 0755 "/tmp/rclone/rclone-v${NM_RCLONE_RELEASE}-linux-${arch}/rclone" /usr/local/bin/rclone; \
+    rm -rf /tmp/rclone "/tmp/$zip"; \
+    apt-get purge -y curl unzip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*; \
+    rclone version
 COPY --from=build /app/.output ./.output
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 # The server runs as the image's unprivileged `node` user (see the

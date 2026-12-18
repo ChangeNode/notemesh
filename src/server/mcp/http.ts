@@ -1,4 +1,5 @@
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
 import { toReqRes, toFetchResponse } from "fetch-to-node";
 import { createMcpServer, type McpAccess } from "./server";
 import { ensureIndexerStarted } from "../vault/indexer";
@@ -67,6 +68,29 @@ function forbidden(message: string): Response {
   );
 }
 
+/**
+ * Whether to answer a request with an empty 400 because it names a protocol
+ * revision this server does not speak.
+ *
+ * A client on the 2026-07-28 revision opens with a modern request, such as
+ * `server/discover`, carrying `MCP-Protocol-Version: 2026-07-28`. That
+ * revision's backward-compatibility rule tells it to fall back to `initialize`
+ * when the 400 it gets back "is empty or is not a recognized modern JSON-RPC
+ * error". The SDK's own 400 is a JSON-RPC error naming the unsupported version,
+ * which reads as exactly the modern error that rules a fallback out, and
+ * claude.ai was seen giving up on it rather than retrying (#68). An empty body
+ * is unambiguous.
+ *
+ * Same condition the SDK applies — a version header it does not support —
+ * except that `initialize` is exempt, as it is in the SDK: the header is not
+ * checked on the request that negotiates the version.
+ */
+export function isUnsupportedProtocolProbe(versionHeader: string | null, body: unknown): boolean {
+  if (!versionHeader || SUPPORTED_PROTOCOL_VERSIONS.includes(versionHeader)) return false;
+  const messages: unknown[] = Array.isArray(body) ? body : [body];
+  return !messages.some((m) => (m as { method?: unknown } | null)?.method === "initialize");
+}
+
 // Stateless Streamable HTTP: a fresh server + transport per request. All state
 // lives in the vault/database, so nothing needs to persist between calls.
 export async function serveMcp(request: Request, access: McpAccess): Promise<Response> {
@@ -103,6 +127,12 @@ export async function serveMcp(request: Request, access: McpAccess): Promise<Res
     void server.close();
     if (e instanceof BodyTooLargeError) return tooLarge();
     body = undefined;
+  }
+
+  if (isUnsupportedProtocolProbe(request.headers.get("mcp-protocol-version"), body)) {
+    void transport.close();
+    void server.close();
+    return new Response(null, { status: 400 });
   }
 
   const toolName =

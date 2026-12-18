@@ -1,5 +1,6 @@
-import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
+import { getDpopJktFromPayload, verifyJwsAccessToken } from "better-auth/oauth2";
 import type { JWTPayload } from "jose";
+import { auth } from "../auth";
 import { env } from "../env";
 import { serveMcp } from "./http";
 import { accessFromScopes, bearerToken, oauthClientExists } from "./auth";
@@ -23,23 +24,42 @@ function refused(message: string): Response {
   );
 }
 
-// The provider's resource-server client, verifying locally against our own
-// JWKS: same-origin authorization and resource server. It replaced the 1.6
-// line's mcpHandler in 1.7 (#55). The audience list names this one endpoint
-// twice — the two identifiers declared as resources in auth.ts — and is kept
-// in step with that list.
-const { verifyBearerToken } = oauthProviderResourceClient().getActions();
+// Verified locally against our own signing keys: this server is both the
+// authorization server and the resource server.
+//
+// The keys come from Better Auth in-process, not over HTTP. Verification used
+// to fetch `${BASE_URL}/api/auth/jwks`, and BASE_URL is the *public* address,
+// so every cache miss (one every five minutes) left through whatever stands in
+// front of the server — Railway's edge, a tunnel, a reverse proxy — and came
+// back in. Any hiccup on that trip threw, verify() turned the throw into null,
+// and a valid token got a 401: the one answer that makes a client discard its
+// grant and ask the person to reconnect (#68). Reading the keys in-process has
+// no network, port or bind address to go wrong.
+//
+// The cache key is a module-level constant so the verifier keeps its
+// five-minute cache, refetching early only when a token names a key it does
+// not have yet, as after a rotation.
+const JWKS_CACHE_KEY = {};
+const localJwks = async () => auth.api.getJwks();
 
 async function verify(token: string): Promise<JWTPayload | null> {
   try {
-    return await verifyBearerToken(token, {
-      jwksUrl: `${env.baseUrl}/api/auth/jwks`,
+    const payload = await verifyJwsAccessToken(token, {
+      jwksFetch: localJwks,
+      jwksCacheKey: JWKS_CACHE_KEY,
       verifyOptions: {
         // Matches the oauth-provider's issuer: baseURL + basePath.
         issuer: `${env.baseUrl}/api/auth`,
+        // The two identifiers declared as resources in auth.ts — both name
+        // this one endpoint — kept in step with that list.
         audience: [env.baseUrl, `${env.baseUrl}/api/mcp`],
       },
     });
+    // The provider's verifyBearerToken, which this replaces, refused a token
+    // bound to a DPoP key: such a token is only valid with a proof this
+    // endpoint does not check. Kept, so the swap loosens nothing.
+    if (getDpopJktFromPayload(payload)) return null;
+    return payload;
   } catch {
     return null;
   }

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SyncBackend, SyncStatus } from "./types";
+import { writeFakeRclone } from "../../../tests/fixtures/fake-rclone";
 
 /**
  * What the SyncBackend contract promises, asserted the same way of both
@@ -32,7 +33,7 @@ vi.mock("../ob/cli", () => ({
 }));
 
 interface Driver {
-  kind: "git" | "obsidian";
+  kind: "git" | "obsidian" | "rclone";
   /** A fresh, configured, not-yet-started backend. */
   make(): Promise<SyncBackend>;
   /** Make the next cycle (or child run) fail in an ordinary way. */
@@ -51,7 +52,12 @@ interface Driver {
 
 let root: string;
 const originalPath = process.env.PATH ?? "";
-const originalEnv = { OB_BIN: process.env.OB_BIN, FAKE_OB_MODE: process.env.FAKE_OB_MODE };
+const originalEnv = {
+  OB_BIN: process.env.OB_BIN,
+  FAKE_OB_MODE: process.env.FAKE_OB_MODE,
+  RCLONE_BIN: process.env.RCLONE_BIN,
+  FAKE_RCLONE_MODE: process.env.FAKE_RCLONE_MODE,
+};
 
 function gitEnv() {
   return {
@@ -75,6 +81,7 @@ beforeEach(() => {
   process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
   delete (globalThis as Record<string, unknown>).__obSyncGitBackend;
   delete (globalThis as Record<string, unknown>).__notemeshSupervisor;
+  delete (globalThis as Record<string, unknown>).__notemeshRcloneBackend;
   cli.authenticated = true;
   cli.configured = true;
   vi.resetModules();
@@ -192,6 +199,48 @@ const obsidianDriver: Driver = {
   },
 };
 
+// ---- rclone ----------------------------------------------------------------
+
+// The rclone backend runs for real against a fake binary (tests/fixtures/
+// fake-rclone.ts) that copies between two local folders and fails on demand,
+// as the obsidian driver runs the supervisor against a fake daemon.
+const rcloneDriver: Driver = {
+  kind: "rclone",
+  notifyPublishes: true,
+  async make() {
+    process.env.RCLONE_BIN = writeFakeRclone(path.join(root, "fake-rclone"));
+    process.env.FAKE_RCLONE_MODE = "ok";
+    const remote = path.join(root, "remote");
+    fs.mkdirSync(remote);
+    fs.writeFileSync(path.join(remote, "Seed.md"), "# Seed\n");
+    const { setSetting } = await import("../db");
+    const { storeRcloneConfig } = await import("./rclone-config");
+    setSetting("sync_backend", "rclone");
+    storeRcloneConfig("[fake]\ntype = local\n", `fake:${remote}`);
+    setSetting("rclone_resync", "true");
+    setSetting("vault_configured", "true");
+    setSetting("rclone_pull_seconds", "3600");
+    setSetting("rclone_debounce_seconds", "1");
+    const { rcloneBackend } = await import("./rclone");
+    return rcloneBackend();
+  },
+  breakSync() {
+    process.env.FAKE_RCLONE_MODE = "fail";
+  },
+  rejectAuth() {
+    process.env.FAKE_RCLONE_MODE = "auth";
+  },
+  heal() {
+    process.env.FAKE_RCLONE_MODE = "ok";
+  },
+  remoteHasPush() {
+    return fs.existsSync(path.join(root, "remote", "Written.md"));
+  },
+  writeNote(rel, content) {
+    fs.writeFileSync(path.join(process.env.DATA_DIR!, "vault", rel), content);
+  },
+};
+
 // ---- the script ------------------------------------------------------------
 
 const WAIT = { timeout: 8_000, interval: 25 };
@@ -211,7 +260,7 @@ async function shutdown(b: SyncBackend) {
   await untilIdle(b);
 }
 
-describe.each([gitDriver, obsidianDriver])("SyncBackend conformance: $kind", (driver) => {
+describe.each([gitDriver, obsidianDriver, rcloneDriver])("SyncBackend conformance: $kind", (driver) => {
   let backend: SyncBackend;
 
   beforeEach(async () => {

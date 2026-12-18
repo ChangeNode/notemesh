@@ -102,6 +102,8 @@ export const api = {
   stopSync: (() => call("stopSync")) as P<typeof Admin.stopSync>,
   restartSync: (() => call("restartSync")) as P<typeof Admin.restartSync>,
   rebuildIndex: (() => call("rebuildIndex")) as P<typeof Admin.rebuildIndex>,
+  compactDatabase: (() => call("compactDatabase")) as P<typeof Admin.compactDatabase>,
+  rcloneRecover: ((mode: "resync" | "force") => call("rcloneRecover", [mode])) as P<typeof Admin.rcloneRecover>,
   reauth: ((input: { email?: string; password?: string; mfa?: string }) =>
     call("reauth", [input])) as P<typeof Admin.reauth>,
 
@@ -110,10 +112,11 @@ export const api = {
   getSetupProgress: (() => call("getSetupProgress")) as P<typeof Setup.getSetupProgress>,
   getClaimState: (() => call("getClaimState")) as P<typeof Setup.getClaimState>,
   relinkVault: (() => call("relinkVault")) as P<typeof Setup.relinkVault>,
-  setupChooseBackend: ((kind: "obsidian" | "git") =>
+  setupChooseBackend: ((kind: Setup.BackendChoice) =>
     call("setupChooseBackend", [kind])) as P<typeof Setup.setupChooseBackend>,
   setupGitRepo: ((remote: string, branch: string, username: string, token: string) =>
     call("setupGitRepo", [remote, branch, username, token])) as P<typeof Setup.setupGitRepo>,
+  setupRclone: ((input: Setup.RcloneSetupInput) => call("setupRclone", [input])) as P<typeof Setup.setupRclone>,
   setupObsidianLogin: ((email: string, password: string, mfa?: string) =>
     call("setupObsidianLogin", [email, password, mfa])) as P<typeof Setup.setupObsidianLogin>,
   setupListVaults: (() => call("setupListVaults")) as P<typeof Setup.setupListVaults>,

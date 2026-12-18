@@ -91,6 +91,13 @@ entry needing your attention cannot get lost among routine ones.
   shows the value in force, and a refused registration now says where to
   revoke unused connectors instead of only "too many".
 
+- **Disk headroom thresholds are configurable** (#47). `DISK_WARN_BYTES` and
+  `DISK_CRITICAL_BYTES` move the warning and critical levels from their 100 MB
+  and 50 MB defaults, for a vault heavy with attachments or a host where
+  100 MB is nothing. The critical level is also the space a write must leave.
+  The Status tab, the assistant's alerts and `get_vault_info` state the values
+  in force.
+
 ## 1.3.1 — 2026-10-29
 
 **Taking this update:** redeploy. Nothing else.

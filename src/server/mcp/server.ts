@@ -11,7 +11,7 @@ import { placeNewNote } from "../vault/obsidian-config";
 import { rewriteLinksForMove } from "../vault/links";
 import { moveFolder, deleteFolder } from "../vault/folders";
 import { configuredTimeZone } from "../vault/timezone";
-import { isDiskFull, diskFullMessage } from "../vault/disk";
+import { isDiskFull, diskFullMessage, diskThresholds, thresholdLabel } from "../vault/disk";
 import { alertBlocks, type RequestInfo } from "./alerts";
 import { reindexPath } from "../vault/indexer";
 import {
@@ -955,7 +955,8 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
       description:
         "Vault name, note count, word totals, how many notes are too large to be searchable " +
         "(unindexedNotes), sync daemon status, and disk headroom: disk.availableBytes with disk.level ok, " +
-        "warn (under 100 MB free) or critical (under 50 MB; writes that would not leave the reserve are refused).",
+        `warn (under ${thresholdLabel(diskThresholds().warnBytes)} free) or critical ` +
+        `(under ${thresholdLabel(diskThresholds().criticalBytes)}; writes that would not leave the reserve are refused).`,
       inputSchema: {},
     },
     safe(() => json({ ...vaultInfo(), sync: syncBackend().status() })),

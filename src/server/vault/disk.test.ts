@@ -104,11 +104,54 @@ describe("headroom", () => {
   }
 
   it("levels on what an unprivileged process can use", async () => {
-    const { diskLevel, DISK_WARN_BYTES, DISK_CRITICAL_BYTES } = await import("./disk");
-    expect(diskLevel(DISK_WARN_BYTES)).toBe("ok");
-    expect(diskLevel(DISK_WARN_BYTES - 1)).toBe("warn");
-    expect(diskLevel(DISK_CRITICAL_BYTES)).toBe("warn");
-    expect(diskLevel(DISK_CRITICAL_BYTES - 1)).toBe("critical");
+    const { diskLevel, DEFAULT_DISK_WARN_BYTES, DEFAULT_DISK_CRITICAL_BYTES } = await import("./disk");
+    expect(diskLevel(DEFAULT_DISK_WARN_BYTES)).toBe("ok");
+    expect(diskLevel(DEFAULT_DISK_WARN_BYTES - 1)).toBe("warn");
+    expect(diskLevel(DEFAULT_DISK_CRITICAL_BYTES)).toBe("warn");
+    expect(diskLevel(DEFAULT_DISK_CRITICAL_BYTES - 1)).toBe("critical");
+  });
+
+  describe("threshold overrides (#47)", () => {
+    afterEach(() => {
+      delete process.env.DISK_WARN_BYTES;
+      delete process.env.DISK_CRITICAL_BYTES;
+    });
+
+    it("moves both levels and the write reserve", async () => {
+      process.env.DISK_WARN_BYTES = "400000000";
+      process.env.DISK_CRITICAL_BYTES = "200000000";
+      const { diskLevel, reserveBytes, headroom } = await import("./disk");
+      expect(diskLevel(400_000_000)).toBe("ok");
+      expect(diskLevel(399_999_999)).toBe("warn");
+      expect(diskLevel(199_999_999)).toBe("critical");
+      expect(reserveBytes()).toBe(200_000_000);
+      fakeFree(300);
+      expect(headroom()).toMatchObject({ level: "warn", warnBytes: 400_000_000, criticalBytes: 200_000_000 });
+    });
+
+    it("keeps a warning band when only critical is raised past the default warning", async () => {
+      process.env.DISK_CRITICAL_BYTES = "300000000";
+      const { diskThresholds } = await import("./disk");
+      expect(diskThresholds()).toEqual({ criticalBytes: 300_000_000, warnBytes: 600_000_000 });
+    });
+
+    it("ignores an unusable value and keeps the default", async () => {
+      process.env.DISK_CRITICAL_BYTES = "50MB";
+      process.env.DISK_WARN_BYTES = "0";
+      const { diskThresholds, DEFAULT_DISK_WARN_BYTES, DEFAULT_DISK_CRITICAL_BYTES } = await import("./disk");
+      expect(diskThresholds()).toEqual({
+        warnBytes: DEFAULT_DISK_WARN_BYTES,
+        criticalBytes: DEFAULT_DISK_CRITICAL_BYTES,
+      });
+    });
+
+    it("states the thresholds in force in the assistant's alert", async () => {
+      process.env.DISK_WARN_BYTES = "2000000000";
+      process.env.DISK_CRITICAL_BYTES = "750000000";
+      const { thresholdLabel, diskThresholds } = await import("./disk");
+      expect(thresholdLabel(diskThresholds().warnBytes)).toBe("2 GB");
+      expect(thresholdLabel(diskThresholds().criticalBytes)).toBe("750 MB");
+    });
   });
 
   it("refuses a write that would not leave the reserve, and names the fix", async () => {

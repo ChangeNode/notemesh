@@ -220,7 +220,7 @@ against the path reported by `get_vault_info` (`vaultPath`), not another copy.
 | Note indexed | 1 MB | larger notes are listed (with `indexed: false`) and readable, but absent from search, tags, tasks and links |
 | Note read or written | 10 MB | `read_note` pages through it; `create_note`, `edit_note`, `update_note`, `append_to_note` and `prepend_to_note` refuse a result over the limit |
 | Full replace | one read window | `update_note` on a note over 2,000 lines or 100 KB needs `expectedLines`, the `totalLines` that `read_note` reported |
-| Disk headroom | warns under 100 MB free, critical under 50 MB | a write that would leave less than the reserve (50 MB, or the index database's size if larger) is refused with a message naming the fix |
+| Disk headroom | warns under 100 MB free, critical under 50 MB (both adjustable, see **Optional settings**) | a write that would leave less than the reserve (the critical threshold, or the index database's size if larger) is refused with a message naming the fix |
 | Request body | 4 MB | `/api/mcp` — the ceiling on a single `create_note`/`update_note` |
 
 The data volume is the hard ceiling: Railway does not grow it on its own, and a
@@ -295,6 +295,8 @@ the log, and the default applies.
 | --- | --- | --- | --- |
 | `ACCESS_TOKEN_TTL_SECONDS` | `604800` (7 days) | 300 – 1209600 | Lifetime of an OAuth access token. Revoking a connector ends its access on the next request regardless. |
 | `MAX_OAUTH_CLIENTS` | `50` | 5 – 1000 | Most OAuth clients that may register. Unused clients older than a day are pruned before the count. The **Security** tab shows the value in force. |
+| `DISK_WARN_BYTES` | `100000000` (100 MB) | 1 MB – 1 TB | Free space below which the Status tab and every tool result warn. Kept above the critical threshold: if it is not, it becomes twice that. |
+| `DISK_CRITICAL_BYTES` | `50000000` (50 MB) | 1 MB – 1 TB | Free space below which the warning turns critical. Also the least a write must leave free, or the index database's size if larger. |
 
 ## Security model
 

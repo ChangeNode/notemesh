@@ -31,7 +31,12 @@ function fmtBytes(n: number): string {
   return `${(n / 1e9).toFixed(1)} GB`;
 }
 
-/** Bar colour from the server's level: green, amber under 100 MB free, red under 50 MB. */
+/** A threshold for a sentence: "50 MB", not "50.0 MB". */
+function fmtThreshold(n: number): string {
+  return fmtBytes(n).replace(".0 ", " ");
+}
+
+/** Bar colour from the server's level: green, amber under the warning threshold, red under the critical one. */
 function diskClass(level: "ok" | "warn" | "critical"): string {
   return level === "critical" ? "err" : level;
 }
@@ -220,8 +225,8 @@ export default function Status() {
                         <Show when={d().disk.filesystem && d().disk.filesystem!.level !== "ok" && !d().disk.filesystem?.sharedWithRoot}>
                           <small class="muted">
                             {d().disk.filesystem!.level === "critical"
-                              ? "Under 50 MB free: writes that would not leave room for the index are being refused. "
-                              : "Under 100 MB free. "}
+                              ? `Under ${fmtThreshold(d().disk.filesystem!.criticalBytes)} free: writes that would not leave room for the index are being refused. `
+                              : `Under ${fmtThreshold(d().disk.filesystem!.warnBytes)} free. `}
                             Worth growing the volume now. Railway resizes live with no downtime
                             until it is full; at 100% the resize goes offline and restarts the
                             service.

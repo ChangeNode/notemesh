@@ -227,6 +227,15 @@ describe("bisync output", () => {
     expect(countBisync(out)).toEqual({ downloaded: 2, uploaded: 1, deleted: 1, conflicts: ["Notes/e.md"] });
   });
 
+  it("reads coloured log lines and path placeholders", async () => {
+    const { countBisync } = await import("./rclone-exec");
+    const out = [
+      "INFO  : - \x1b[36mPath1\x1b[0m    \x1b[35mQueue copy to Path2\x1b[0m                 - \x1b[36m{path2/}a.md\x1b[0m",
+      "NOTICE: - \x1b[33mWARNING\x1b[0m  \x1b[33mNew or changed in both paths\x1b[0m        - \x1b[36m{path1/}Notes/e.md\x1b[0m",
+    ].join("\n");
+    expect(countBisync(out)).toEqual({ downloaded: 0, uploaded: 1, deleted: 0, conflicts: ["Notes/e.md"] });
+  });
+
   it("tells credential failures, lockouts and deletion aborts apart", async () => {
     const { looksLikeRcloneAuthFailure, looksLikeResyncRequired, looksLikeTooManyDeletes } = await import("./rclone-exec");
     expect(looksLikeRcloneAuthFailure("couldn't list files: 401 Unauthorized")).toBe(true);

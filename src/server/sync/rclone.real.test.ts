@@ -73,7 +73,8 @@ describe.runIf(bin)("RcloneBackend against real rclone bisync", () => {
     fs.writeFileSync(path.join(vault, "New.md"), "new\n");
     expect((await b.syncNow()).ok).toBe(true);
     expect(fs.existsSync(path.join(remote, "New.md"))).toBe(true);
-    expect(b.status().activity.uploaded).toBeGreaterThanOrEqual(1);
+    const logs = () => b.getLogs().map((l) => l.line).join("\n");
+    expect(b.status().activity.uploaded, logs()).toBeGreaterThanOrEqual(1);
 
     // Both sides change the same note; the remote's edit is newer.
     fs.writeFileSync(path.join(vault, "Local.md"), "edited here\n");
@@ -86,7 +87,7 @@ describe.runIf(bin)("RcloneBackend against real rclone bisync", () => {
     const copies = fs.readdirSync(vault).filter((n) => /^Local\.conflict\d+\.md$/.test(n));
     expect(copies, fs.readdirSync(vault).join(", ")).toHaveLength(1);
     expect(fs.readFileSync(path.join(vault, copies[0]), "utf8")).toBe("edited here\n");
-    expect(b.status().conflicts?.[0].paths).toEqual(["Local.md"]);
+    expect(b.status().conflicts?.[0].paths, logs()).toEqual(["Local.md"]);
     b.stop();
   });
 });

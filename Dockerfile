@@ -28,7 +28,7 @@ RUN npm install -g obsidian-headless@0.0.14
 # SHA256SUMS rather than taken from Debian, whose package lags by years and
 # predates the bisync flags the backend depends on (--recover, --max-lock and
 # --conflict-resolve arrived in 1.66).
-ARG RCLONE_VERSION=1.76.1
+ARG NM_RCLONE_RELEASE=1.76.1
 ARG TARGETARCH
 RUN set -eu; \
     arch="${TARGETARCH:-amd64}"; \
@@ -38,11 +38,11 @@ RUN set -eu; \
       *) echo "no rclone checksum for $arch" >&2; exit 1 ;; \
     esac; \
     apt-get update && apt-get install -y --no-install-recommends curl unzip; \
-    zip="rclone-v${RCLONE_VERSION}-linux-${arch}.zip"; \
-    curl -fsSLo "/tmp/$zip" "https://downloads.rclone.org/v${RCLONE_VERSION}/$zip"; \
+    zip="rclone-v${NM_RCLONE_RELEASE}-linux-${arch}.zip"; \
+    curl -fsSLo "/tmp/$zip" "https://downloads.rclone.org/v${NM_RCLONE_RELEASE}/$zip"; \
     echo "$sum  /tmp/$zip" | sha256sum -c -; \
     unzip -q "/tmp/$zip" -d /tmp/rclone; \
-    install -m 0755 "/tmp/rclone/rclone-v${RCLONE_VERSION}-linux-${arch}/rclone" /usr/local/bin/rclone; \
+    install -m 0755 "/tmp/rclone/rclone-v${NM_RCLONE_RELEASE}-linux-${arch}/rclone" /usr/local/bin/rclone; \
     rm -rf /tmp/rclone "/tmp/$zip"; \
     apt-get purge -y curl unzip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*; \
     rclone version

@@ -126,18 +126,25 @@ export interface BisyncCounts {
   conflicts: string[];
 }
 
+// Newer rclone can colour bisync's log lines with ANSI escapes and write a
+// path as "{path2/}Notes/a.md". Both are removed before matching.
+// eslint-disable-next-line no-control-regex -- ESC is what the pattern exists to remove
+const ANSI = /\x1b\[[0-9;]*m/g;
+const PATH_PLACEHOLDER = /^\{path[12]\/\}/;
+
 /**
  * What a bisync run did, from its -v log. Path1 is the vault here and Path2
  * the remote, so a copy to Path1 is a download and a copy to Path2 an upload.
  */
 export function countBisync(output: string): BisyncCounts {
   const out: BisyncCounts = { downloaded: 0, uploaded: 0, deleted: 0, conflicts: [] };
-  for (const line of output.split("\n")) {
+  for (const raw of output.split("\n")) {
+    const line = raw.replace(ANSI, "");
     if (/Queue copy to Path1\b/.test(line)) out.downloaded++;
     else if (/Queue copy to Path2\b/.test(line)) out.uploaded++;
     else if (/Queue delete\b/.test(line)) out.deleted++;
     const c = /New or changed in both paths\s+-\s+(.+?)\s*$/.exec(line);
-    if (c) out.conflicts.push(c[1]);
+    if (c) out.conflicts.push(c[1].replace(PATH_PLACEHOLDER, ""));
   }
   return out;
 }

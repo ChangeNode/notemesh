@@ -15,7 +15,7 @@ overrides:
   "@hono/node-server": ^2.1.6 # backslash path separator; ECONNRESET crash on WebSocket upgrade
   fast-uri: ^3.1.9 # host confusion, scheme spoofing and path equivalence in URI parsing (#62)
   qs: ^6.16.1 # prototype pollution and DoS in query parsing, reached only through the MCP SDK's Express (#62)
-  brace-expansion: ^2.1.7 # DoS via recursion and quadratic expansion
+  "brace-expansion@<3": ^2.1.7 # DoS via recursion and quadratic expansion. Majors 3 and later (minimatch 10, via Stryker) are left to resolve: forcing 2.x on them breaks the named import they use
   seroval: ^1.6.10 # deserialization of attacker-chosen callables, DoS, script injection
   proxy-addr: ^2.0.8 # IP spoofing via IPv4-mapped IPv6 trust check
   body-parser: ^2.4.0 # DoS via trailing bytes

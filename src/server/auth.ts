@@ -214,7 +214,7 @@ export const auth = betterAuth({
     after: createAuthMiddleware(async (ctx) => {
       // Audit sign-in outcomes (no credentials in the log).
       if (ctx.path === "/sign-in/email") {
-        const ok = !!(ctx.context as any)?.newSession || !!(ctx.context as any)?.session;
+        const ok = !!ctx.context.newSession || !!ctx.context.session;
         audit("signin", { ok });
       }
     }),

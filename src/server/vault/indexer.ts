@@ -1,3 +1,4 @@
+import { processSingleton } from "../singleton";
 import { ensureDiskWatched } from "./disk";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,11 +31,14 @@ export function parseNote(relPath: string, content: string) {
   const tags = new Set<string>();
 
   // Frontmatter tags (string or array).
-  const fmTags = (data as any).tags ?? (data as any).tag;
+  const fm = data as Record<string, unknown>;
+  const fmTags = fm.tags ?? fm.tag;
   if (typeof fmTags === "string") {
     fmTags.split(/[,\s]+/).filter(Boolean).forEach((t) => tags.add(t.replace(/^#/, "")));
   } else if (Array.isArray(fmTags)) {
-    fmTags.filter((t) => typeof t === "string").forEach((t) => tags.add(t.replace(/^#/, "")));
+    fmTags
+      .filter((t): t is string => typeof t === "string")
+      .forEach((t) => tags.add(t.replace(/^#/, "")));
   }
 
   const structure = extractStructure(body);
@@ -447,9 +451,7 @@ class VaultIndexer {
 
 const globalKey = "__vaultIndexer";
 export function indexer(): VaultIndexer {
-  const g = globalThis as any;
-  if (!g[globalKey]) g[globalKey] = new VaultIndexer();
-  return g[globalKey];
+  return processSingleton(globalKey, () => new VaultIndexer());
 }
 
 let indexBootChecked = false;

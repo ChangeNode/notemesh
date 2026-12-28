@@ -97,15 +97,21 @@ export async function getSetupPage() {
   };
 }
 
+// The caller's API keys, or none if Better Auth cannot list them.
+async function listKeys() {
+  const res = await auth.api.listApiKeys({ headers: headers() }).catch(() => null);
+  return res?.apiKeys ?? [];
+}
+
 // Keys tab. Its own loader rather than part of getSetupPage: listing keys hits
 // Better Auth, and the Setup tab no longer shows them.
 export async function getKeysPage() {
   "use server";
   await requireAdmin();
-  const keys = await auth.api.listApiKeys({ headers: headers() }).catch(() => []);
+  const keys = await listKeys();
   return {
     baseUrl: env.baseUrl,
-    apiKeys: (Array.isArray(keys) ? keys : ((keys as any)?.apiKeys ?? [])).map((k: any) => ({
+    apiKeys: keys.map((k) => ({
       id: k.id,
       name: k.name ?? "(unnamed)",
       createdAt: k.createdAt,
@@ -186,8 +192,7 @@ export async function getSecurityPage() {
   await requireAdmin();
   const d = db();
   const count = (sql: string) => (d.prepare(sql).get() as { n: number }).n;
-  const keys = await auth.api.listApiKeys({ headers: headers() }).catch(() => []);
-  const keyCount = (Array.isArray(keys) ? keys : ((keys as any)?.apiKeys ?? [])).length;
+  const keyCount = (await listKeys()).length;
   const url = env.baseUrl;
   return {
     baseUrl: url,
@@ -232,7 +237,7 @@ export async function createApiKey(name: string) {
     headers: headers(),
   });
   // The plaintext key is shown exactly once; the caller revalidates the list.
-  return { key: (res as any).key as string };
+  return { key: res.key };
 }
 
 export async function deleteApiKey(keyId: string) {

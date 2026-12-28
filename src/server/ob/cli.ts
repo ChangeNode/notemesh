@@ -61,8 +61,8 @@ export async function runOb(
       reject: false,
       all: true,
     });
-  } catch (e: any) {
-    const msg = redact(String(e?.message ?? e), opts.redactSecrets ?? []);
+  } catch (e: unknown) {
+    const msg = redact(e instanceof Error ? e.message : String(e), opts.redactSecrets ?? []);
     return { ok: false, stdout: "", stderr: msg, combined: msg };
   }
   const stdout = redact(String(res.stdout ?? ""), opts.redactSecrets ?? []);
@@ -72,7 +72,7 @@ export async function runOb(
     stdout,
     stderr,
     combined: redact(
-      String((res as any).all ?? [stdout, stderr].filter(Boolean).join("\n")),
+      String((res as { all?: unknown }).all ?? [stdout, stderr].filter(Boolean).join("\n")),
       opts.redactSecrets ?? [],
     ),
   };
@@ -135,16 +135,21 @@ export async function obListRemoteVaults(): Promise<{ result: ObResult; vaults: 
   const result = await runOb(["sync-list-remote", "--json"], { timeoutMs: 60_000 });
   if (!result.ok) return { result, vaults: [] };
   try {
-    const data = JSON.parse(result.stdout);
+    // A shape other than this throws below (spreading a non-array), and the
+    // text parser takes over.
+    const data = JSON.parse(result.stdout) as { vaults?: unknown[]; shared?: unknown[] };
     const entries = [...(data.vaults ?? []), ...(data.shared ?? [])];
     return {
       result,
-      vaults: entries.map((v: any) => ({
-        id: typeof v.id === "string" ? v.id : undefined,
-        name: String(v.name ?? v.id ?? "(unnamed vault)"),
-        region: typeof v.region === "string" ? v.region : undefined,
-        raw: JSON.stringify(v),
-      })),
+      vaults: entries.map((entry) => {
+        const v = (entry ?? {}) as Record<string, unknown>;
+        return {
+          id: typeof v.id === "string" ? v.id : undefined,
+          name: String(v.name ?? v.id ?? "(unnamed vault)"),
+          region: typeof v.region === "string" ? v.region : undefined,
+          raw: JSON.stringify(entry),
+        };
+      }),
     };
   } catch {
     return { result, vaults: parseVaultListText(result.stdout) };

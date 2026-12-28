@@ -14,6 +14,20 @@ export default function Settings() {
   const [data, { refetch }] = createResource(() => api.getSettingsPage());
   const [compacting, setCompacting] = createSignal(false);
   const [compactNote, setCompactNote] = createSignal<string | null>(null);
+  const [tzError, setTzError] = createSignal<string | null>(null);
+
+  // The server refuses a name it does not recognise and says why. Both controls
+  // come through here, so a refusal is shown instead of the typed value sitting
+  // in the field as if it had been saved.
+  async function saveTimezone(value: string) {
+    try {
+      const res = await api.setTimezone(value);
+      setTzError(res.ok ? null : (res.message ?? "That timezone was not saved."));
+    } catch {
+      setTzError("The timezone was not saved. Try again.");
+    }
+    void refetch();
+  }
 
   async function compact() {
     setCompacting(true);
@@ -109,7 +123,7 @@ export default function Settings() {
                       (form.elements.namedItem("git-pull") as HTMLInputElement).value,
                     );
                     await api.setGitTiming(debounce, pull);
-                    refetch();
+                    void refetch();
                   }}
                 >
                   <div class="grid">
@@ -157,7 +171,9 @@ export default function Settings() {
                   id="tz"
                   type="text"
                   value={d.timezone}
-                  onChange={(e) => api.setTimezone(e.currentTarget.value).then(() => refetch())}
+                  aria-describedby="tz-error"
+                  onInput={() => setTzError(null)}
+                  onChange={(e) => void saveTimezone(e.currentTarget.value)}
                 />
                 <button
                   type="button"
@@ -166,12 +182,17 @@ export default function Settings() {
                     const browser = Intl.DateTimeFormat().resolvedOptions().timeZone;
                     const el = document.getElementById("tz") as HTMLInputElement;
                     if (el) el.value = browser;
-                    api.setTimezone(browser).then(() => refetch());
+                    void saveTimezone(browser);
                   }}
                 >
                   Use This Device's
                 </button>
               </div>
+              <Show when={tzError()}>
+                <p id="tz-error" class="error" role="alert">
+                  {tzError()}
+                </p>
+              </Show>
               <small class="muted">
                 Which timezone <b>today</b> means. The server itself runs in UTC, so without this a
                 daily note created in the evening in the Americas would land on tomorrow's date.

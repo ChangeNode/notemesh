@@ -1,3 +1,4 @@
+import { processSingleton } from "../singleton";
 import { execa, type ResultPromise } from "execa";
 import fs from "node:fs";
 import path from "node:path";
@@ -334,9 +335,7 @@ export class SyncSupervisor implements SyncBackend {
 // Module-level singleton; survives across requests within one server process.
 const globalKey = "__notemeshSupervisor";
 export function supervisor(): SyncSupervisor {
-  const g = globalThis as any;
-  if (!g[globalKey]) g[globalKey] = new SyncSupervisor();
-  const inst = g[globalKey] as SyncSupervisor;
+  const inst = processSingleton(globalKey, () => new SyncSupervisor());
   // Dev HMR keeps the old instance (and its running child) but reloads this
   // module: rebind the prototype so new methods exist, and backfill fields.
   if (Object.getPrototypeOf(inst) !== SyncSupervisor.prototype) {
@@ -349,8 +348,8 @@ export function supervisor(): SyncSupervisor {
 // Kill the daemon when the server process exits — otherwise dev-server
 // restarts and container stops leave an orphaned `ob sync` running.
 const exitKey = "__obSyncExitHook";
-if (!(globalThis as any)[exitKey]) {
-  (globalThis as any)[exitKey] = true;
+if (!(globalThis as Record<string, unknown>)[exitKey]) {
+  (globalThis as Record<string, unknown>)[exitKey] = true;
   const shutdown = () => {
     try {
       supervisor().stop();

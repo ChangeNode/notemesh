@@ -545,6 +545,37 @@ test.describe("Server Configuration on Settings", () => {
   });
 });
 
+test.describe("the timezone setting", () => {
+  test("says so when the server refuses a name, instead of looking saved", async ({ page }) => {
+    // The page used to ignore setTimezone's { ok: false } answer: the typed
+    // name stayed in the field, nothing was saved, and nothing said so.
+    await seedSession(page);
+    await page.goto("/settings");
+    const field = page.getByLabel("Timezone");
+    await field.fill("Not/AZone");
+    await field.press("Enter");
+    await field.blur();
+    await expect(page.getByRole("alert")).toContainText("isn't a timezone this server recognises");
+
+    // The refused name was not stored: the field shows the saved one again.
+    await expect(field).toHaveValue("UTC");
+
+    // A valid name saves, and the message is gone.
+    await field.fill("Europe/Berlin");
+    await field.blur();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(field).toHaveValue("Europe/Berlin");
+
+    // Restored for the tests that run after this one, and waited for: the
+    // test must not end before the server has the value back.
+    await field.fill("UTC");
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes("/api/rpc/setTimezone") && r.ok()),
+      field.blur(),
+    ]);
+  });
+});
+
 test.describe("the git step", () => {
   test("requires a username, because only GitHub ignores it", async ({ page }) => {
     // The field used to be optional with a placeholder reading "your GitHub

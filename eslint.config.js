@@ -65,13 +65,9 @@ export default tseslint.config(
       "object-shorthand": ["error", "always"],
       "prefer-arrow-callback": "error",
 
-      // Deferred, not dismissed: 36 violations across 16 files, nearly all
-      // better-sqlite3 row casts in src/server. Enabling it today would mean
-      // either 36 inline disables or a typing pass that has nothing to do with
-      // adopting a linter. Following papergamer's own rule for this config —
-      // turn on what is already clean, and track the rest as its own piece of
-      // work.
-      "@typescript-eslint/no-explicit-any": "off",
+      // No `any` outside tests (#76). A database row is typed where it is read,
+      // and a caught error is `unknown` until it is narrowed.
+      "@typescript-eslint/no-explicit-any": "error",
     },
   },
 
@@ -143,6 +139,31 @@ export default tseslint.config(
       globals: {
         ...globals.node,
       },
+    },
+  },
+
+  // Type-aware rules. These need the TypeScript program, so they read types
+  // and not only syntax. no-floating-promises is here because of a real bug:
+  // the git backend deferred its first cycle with `void p.finally(...)`, a stop
+  // did not cancel it, and git then ran after the stop (#74). A floating
+  // promise now has to be awaited, or marked with `void` on purpose.
+  {
+    files: ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}"],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      // Async functions as JSX event handlers are how Solid forms are written;
+      // the rule still checks promises passed anywhere else that expects void.
+      "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
+      "@typescript-eslint/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: true },
+      ],
     },
   },
 

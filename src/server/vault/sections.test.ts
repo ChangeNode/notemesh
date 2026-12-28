@@ -5,7 +5,7 @@ import path from "node:path";
 import { documentMap, editSection, readTable, editTable, tableCells } from "./sections";
 import { noteVersion, assertVersion } from "./version";
 import { copyNote, readNoteRange } from "./notes";
-import { VaultPathError } from "./paths";
+import { MAX_WRITE_BYTES, VaultPathError } from "./paths";
 
 // Addressed edits (#65): a caller names a heading, a block id, a property or a
 // table, and only that part of the note changes. The failure these guard
@@ -224,6 +224,35 @@ describe("editSection: blocks", () => {
     expect(() => editSection("N.md", "block", "notablock", "delete")).toThrow(/No block \^notablock.*\^entry2/);
   });
 
+  // The cases below were found by mutation testing (#76): each one changed
+  // the code in a way no test noticed.
+  it("appends and prepends a paragraph as its own block, one blank line apart", () => {
+    put("N.md", NOTE);
+    editSection("N.md", "block", "para", "append", "Added after.");
+    editSection("N.md", "block", "para", "prepend", "Added before.");
+    expect(get("N.md")).toContain("## Notes\n\nAdded before.\n\nA paragraph\nthat ends here. ^para\n\nAdded after.\n\n```");
+  });
+
+  it("prepends a sibling list item with no blank line", () => {
+    put("N.md", NOTE);
+    editSection("N.md", "block", "entry2", "prepend", "- inserted");
+    expect(get("N.md")).toContain("- first entry\n- inserted\n- second entry ^entry2\n");
+  });
+
+  it("treats an id right under a heading as naming an empty block", () => {
+    put("H.md", "## Heading\n^lone\n\nAfter.\n");
+    expect(documentMap("H.md").blocks).toEqual([{ id: "lone", line: 2, startLine: 2, endLine: 2 }]);
+    editSection("H.md", "block", "lone", "replace", "Now it names this.");
+    expect(get("H.md")).toBe("## Heading\nNow it names this.\n\n^lone\n\nAfter.\n");
+  });
+
+  it("refuses an id that occurs twice, and changes nothing", () => {
+    put("D.md", "First. ^dup\n\nSecond. ^dup\n");
+    const before = get("D.md");
+    expect(() => editSection("D.md", "block", "dup", "replace", "x")).toThrow(/\^dup occurs 2 times in D\.md, at lines 1, 3/);
+    expect(get("D.md")).toBe(before);
+  });
+
   it("refuses line for a block target", () => {
     put("N.md", NOTE);
     expect(() => editSection("N.md", "block", "para", "delete", undefined, { line: 3 })).toThrow(/line chooses/);
@@ -250,11 +279,45 @@ describe("editSection: frontmatter", () => {
     expect(() => editSection("N.md", "frontmatter", "status", "append", "x")).toThrow(/is not a list/);
   });
 
+  it("refuses to edit properties when the frontmatter is not valid YAML", () => {
+    put("Y.md", "---\nkey: [unclosed\n---\nBody.\n");
+    const before = get("Y.md");
+    expect(() => editSection("Y.md", "frontmatter", "key", "replace", "1")).toThrow(/not valid YAML/);
+    expect(get("Y.md")).toBe(before);
+  });
+
   it("deletes a property and reports a miss as unchanged", () => {
     put("N.md", NOTE);
     expect(editSection("N.md", "frontmatter", "status", "delete").changed).toBe(true);
     expect(get("N.md")).not.toContain("status:");
     expect(editSection("N.md", "frontmatter", "status", "delete").changed).toBe(false);
+  });
+});
+
+describe("editSection: refusals and writes", () => {
+  it("refuses an empty target of each kind", () => {
+    put("N.md", NOTE);
+    expect(() => editSection("N.md", "block", " ^ ", "delete")).toThrow(/Block id must not be empty/);
+    expect(() => editSection("N.md", "heading", "  ", "delete")).toThrow(/Heading must not be empty/);
+    expect(() => editSection("N.md", "frontmatter", " ", "delete")).toThrow(/Property name must not be empty/);
+  });
+
+  it("refuses an edit that would take the note past the size limit, and changes nothing", () => {
+    put("N.md", NOTE);
+    const big = "x".repeat(MAX_WRITE_BYTES);
+    expect(() => editSection("N.md", "heading", "Log", "append", big)).toThrow(/limit/);
+    expect(get("N.md")).toBe(NOTE);
+  });
+
+  it("does not rewrite the file when an edit changes nothing", () => {
+    // A rewrite with the same bytes still changes the modification time, and
+    // a sync backend then uploads a note nobody edited.
+    put("S.md", "## A\n\nSame.\n");
+    const past = new Date("2020-01-01T00:00:00Z");
+    fs.utimesSync(path.join(vault, "S.md"), past, past);
+    editSection("S.md", "heading", "A", "replace", "Same.");
+    expect(get("S.md")).toBe("## A\n\nSame.\n");
+    expect(fs.statSync(path.join(vault, "S.md")).mtime.getTime()).toBe(past.getTime());
   });
 });
 
@@ -305,6 +368,7 @@ describe("tables", () => {
     expect(() => editTable("T.md", {}, "append", { rows: [["only one"]] })).toThrow(/Row 0 has 1 cells; the table has 2 columns/);
     expect(() => editTable("T.md", {}, "delete", { row: 1 })).toThrow(/has 1 rows .* past its end/);
     expect(() => editTable("T.md", {}, "replace", { rows: [["x", "y"]] })).toThrow(/row is required/);
+    expect(() => editTable("T.md", {}, "append", { rows: [] })).toThrow(/rows is required for append/);
     expect(get("T.md")).toBe(before);
   });
 

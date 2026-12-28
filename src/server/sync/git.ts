@@ -1,3 +1,4 @@
+import { processSingleton } from "../singleton";
 import { redactRemote, remoteHasCredentials } from "./remote";
 import { fenceInline } from "../mcp/boundary";
 import { postNotice } from "../notices";
@@ -247,8 +248,8 @@ class GitBackend implements SyncBackend {
         return await this.push(cfg);
       }
       return true;
-    } catch (e: any) {
-      this.log(`[git] ${reason} cycle failed: ${String(e?.message ?? e)}`, "error");
+    } catch (e: unknown) {
+      this.log(`[git] ${reason} cycle failed: ${e instanceof Error ? e.message : String(e)}`, "error");
       this.state = "backoff";
       return false;
     } finally {
@@ -414,9 +415,7 @@ class GitBackend implements SyncBackend {
 const globalKey = "__obSyncGitBackend";
 
 export function gitBackend(): GitBackend {
-  const g = globalThis as any;
-  if (!g[globalKey]) g[globalKey] = new GitBackend();
-  const inst = g[globalKey] as GitBackend;
+  const inst = processSingleton(globalKey, () => new GitBackend());
   // Dev HMR keeps the instance but reloads the module — rebind so new methods
   // exist on the old object.
   if (Object.getPrototypeOf(inst) !== GitBackend.prototype) {

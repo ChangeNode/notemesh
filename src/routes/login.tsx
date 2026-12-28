@@ -29,8 +29,8 @@ export default function Login() {
     }
     // During an OAuth authorization flow the server answers sign-in with a
     // redirect that resumes the flow (consent page or client callback).
-    const oauthUrl = (data as any)?.url;
-    if ((data as any)?.redirect && typeof oauthUrl === "string") {
+    const oauthUrl = data?.url;
+    if (data?.redirect && typeof oauthUrl === "string") {
       window.location.href = oauthUrl;
       return;
     }

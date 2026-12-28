@@ -12,7 +12,7 @@ export default function Keys() {
         const res = await api.createApiKey(newKeyName());
         setFreshKey(res.key);
         setNewKeyName("");
-        refetch();
+        void refetch();
     }
 
     return (

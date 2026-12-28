@@ -135,8 +135,10 @@ export async function serveMcp(request: Request, access: McpAccess): Promise<Res
     return new Response(null, { status: 400 });
   }
 
-  const toolName =
-    (body as any)?.params?.name ?? (body as any)?.method ?? "unknown";
+  // For the timing label only: the tool for tools/call, else the method.
+  const rpc = body as { method?: unknown; params?: { name?: unknown } } | null;
+  const label = rpc?.params?.name ?? rpc?.method;
+  const toolName = typeof label === "string" ? label : "unknown";
   await timed(`mcp ${toolName}`, () => transport.handleRequest(req, res, body));
   const response = await toFetchResponse(res);
   res.on("close", () => {

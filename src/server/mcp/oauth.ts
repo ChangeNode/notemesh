@@ -7,7 +7,7 @@ import { accessFromScopes, bearerToken, oauthClientExists } from "./auth";
 
 function scopesFromJwt(jwt: JWTPayload): string[] {
   if (typeof jwt.scope === "string") return jwt.scope.split(" ").filter(Boolean);
-  if (Array.isArray((jwt as any).scopes)) return (jwt as any).scopes as string[];
+  if (Array.isArray(jwt.scopes)) return jwt.scopes.filter((s): s is string => typeof s === "string");
   return [];
 }
 
@@ -86,7 +86,7 @@ export async function handleMcpWithOAuth(request: Request): Promise<Response | n
   // refused rather than given the benefit of a claim it does not have; if a
   // provider release renames both, every request fails closed and the
   // revocation test says so immediately, which is the right way round.
-  const clientId = (jwt as any).client_id ?? (jwt as any).azp;
+  const clientId = jwt.client_id ?? jwt.azp;
   if (typeof clientId !== "string" || !oauthClientExists(clientId)) {
     return refused("This connector's access has been revoked.");
   }

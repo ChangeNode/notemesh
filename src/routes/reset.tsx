@@ -29,7 +29,7 @@ export default function Reset() {
           : (res.message ?? "That didn't work."),
       );
       // The window or the attempt budget may have just run out.
-      refetch();
+      void refetch();
       return;
     }
     setDone(res.email ?? null);

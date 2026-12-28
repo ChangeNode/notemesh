@@ -53,11 +53,11 @@ export async function runGit(
       ok: res.exitCode === 0,
       stdout: redact(String(res.stdout ?? ""), secrets),
       stderr: redact(String(res.stderr ?? ""), secrets),
-      combined: redact(String((res as any).all ?? ""), secrets),
+      combined: redact(String((res as { all?: unknown }).all ?? ""), secrets),
       code: res.exitCode ?? null,
     };
-  } catch (e: any) {
-    const msg = redact(String(e?.message ?? e), [getGitCredentials()?.token]);
+  } catch (e: unknown) {
+    const msg = redact(e instanceof Error ? e.message : String(e), [getGitCredentials()?.token]);
     return { ok: false, stdout: "", stderr: msg, combined: msg, code: null };
   }
 }

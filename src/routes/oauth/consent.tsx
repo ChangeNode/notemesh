@@ -46,7 +46,7 @@ export default function Consent() {
     if (busy()) return;
     setPending(accept ? "approve" : "deny");
     setError(null);
-    const { data, error } = await (authClient as any).oauth2.consent({ accept });
+    const { data, error } = await authClient.oauth2.consent({ accept });
     if (error) {
       // Only re-enable when we are staying on this page.
       setPending(null);

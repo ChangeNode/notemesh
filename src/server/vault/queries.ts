@@ -204,18 +204,19 @@ export interface TaskItem {
 }
 
 export function listTasks(filter: "all" | "todo" | "daily" = "all"): TaskItem[] {
-  let rows: { path: string; line: number; text: string; done: number }[];
+  type Row = { path: string; line: number; text: string; done: number };
+  let rows: Row[];
   if (filter === "daily") {
     const daily = dailyNotePath();
     rows = db()
       .prepare("SELECT path, line, text, done FROM tasks WHERE path = ? ORDER BY line")
-      .all(daily) as any;
+      .all(daily) as Row[];
   } else if (filter === "todo") {
     rows = db()
       .prepare("SELECT path, line, text, done FROM tasks WHERE done = 0 ORDER BY path, line")
-      .all() as any;
+      .all() as Row[];
   } else {
-    rows = db().prepare("SELECT path, line, text, done FROM tasks ORDER BY path, line").all() as any;
+    rows = db().prepare("SELECT path, line, text, done FROM tasks ORDER BY path, line").all() as Row[];
   }
   return rows.map((r) => ({ ...r, done: r.done === 1 }));
 }

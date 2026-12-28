@@ -74,7 +74,7 @@ export default function Status() {
     setRunning(kind);
     try {
       await fn();
-      refetch();
+      void refetch();
       // The header reads from the live poll, which ticks every two seconds —
       // long enough after an action for the button to look like it did
       // nothing. Pull once immediately so the new state lands with the click.
@@ -120,7 +120,7 @@ export default function Status() {
       }
     };
     void tick();
-    const timer = setInterval(tick, 2_000);
+    const timer = setInterval(() => void tick(), 2_000);
     onCleanup(() => clearInterval(timer));
   });
 
@@ -147,7 +147,7 @@ export default function Status() {
       setObPassword("");
       setMfa("");
       setNeedCreds(false);
-      refetch();
+      void refetch();
     }
   }
 
@@ -165,7 +165,7 @@ export default function Status() {
               {(() => {
                 const sync = () => live()?.sync ?? d().sync;
                 const vault = () => live()?.vault ?? d().vault;
-                const activity = () => (live()?.sync as any)?.activity;
+                const activity = () => live()?.sync.activity;
                 const syncing = () => sync().state === "running" && activity()?.active;
                 return (
                   <>

@@ -824,7 +824,7 @@ function VaultStep(props: { onDone: () => void }) {
                         disabled={list.loading}
                         onClick={() => {
                             setVault("");
-                            refetch();
+                            void refetch();
                         }}
                     >
                         Refresh

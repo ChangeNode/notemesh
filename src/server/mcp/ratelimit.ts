@@ -5,6 +5,7 @@
 // hundreds of legitimate tool calls a minute is unaffected. What this stops is
 // an unauthenticated stranger probing the endpoint.
 
+import { processSingleton } from "../singleton";
 import crypto from "node:crypto";
 
 export const AUTH_WINDOW_MS = 10 * 60 * 1000;
@@ -48,9 +49,7 @@ interface Bucket {
 // it keeps a DB write off every anonymous request.
 const globalKey = "__mcpAuthFailures";
 function buckets(): Map<string, Bucket> {
-  const g = globalThis as any;
-  if (!g[globalKey]) g[globalKey] = new Map<string, Bucket>();
-  return g[globalKey];
+  return processSingleton(globalKey, () => new Map<string, Bucket>());
 }
 
 // Only trust forwarding headers when we know we're behind a proxy that sets
@@ -117,9 +116,7 @@ export function noteAuthFailure(ip: string): void {
 
 const failedKey = "__mcpFailedCredentials";
 function failedCredentials(): Map<string, number> {
-  const g = globalThis as any;
-  if (!g[failedKey]) g[failedKey] = new Map<string, number>();
-  return g[failedKey];
+  return processSingleton(failedKey, () => new Map<string, number>());
 }
 
 function digest(credential: string): string {
@@ -165,9 +162,7 @@ export function shortCircuit(
 // changing the status code; the Security tab shows both.
 const statsKey = "__mcpAuthStats";
 function stats(): { attempts: number; shortCircuited: number } {
-  const g = globalThis as any;
-  if (!g[statsKey]) g[statsKey] = { attempts: 0, shortCircuited: 0 };
-  return g[statsKey];
+  return processSingleton(statsKey, () => ({ attempts: 0, shortCircuited: 0 }));
 }
 export function recordAuthAttempt(): void {
   stats().attempts += 1;
@@ -246,9 +241,7 @@ const MAX_ANON_REQUESTS = 300;
 
 const anonKey = "__rpcAnonRequests";
 function anonBuckets(): Map<string, Bucket> {
-  const g = globalThis as any;
-  if (!g[anonKey]) g[anonKey] = new Map<string, Bucket>();
-  return g[anonKey];
+  return processSingleton(anonKey, () => new Map<string, Bucket>());
 }
 
 export function anonRequestBlock(ip: string): { blocked: boolean; retryAfterSeconds: number } {

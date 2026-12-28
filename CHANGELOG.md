@@ -44,6 +44,24 @@ Two labels appear inside entries:
 If a release is quiet, that is the information. The intent is that the rare
 entry needing your attention cannot get lost among routine ones.
 
+## Unreleased
+
+**Taking this update:** redeploy. Nothing else.
+
+### Fixed
+
+- **Settings: a timezone the server refuses now says so.** Typing a name it
+  does not recognise used to leave the name in the field as if it had been
+  saved, with no message, while the old timezone stayed in force. The page now
+  shows the server's reason and the field goes back to the saved timezone.
+
+### Changed
+
+- Stricter static checks (#76): ESLint now reads TypeScript types and refuses
+  unhandled promises, promises passed where nothing will wait for them, and
+  `any` outside tests. Nothing changes for you; it closes off the class of bug
+  behind the git start/stop race fixed in 1.4.0.
+
 ## 1.4.1 — 2026-12-28
 
 **Taking this update:** redeploy. Nothing else.

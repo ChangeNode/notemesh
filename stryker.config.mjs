@@ -27,8 +27,10 @@ export default {
   reporters: ["clear-text", "progress", "html", "json"],
   htmlReporter: { fileName: "reports/mutation/index.html" },
   jsonReporter: { fileName: "reports/mutation/mutation.json" },
-  // Reported, not enforced, until the baseline is understood.
-  thresholds: { high: 80, low: 60, break: null },
+  // Baseline 2026-12-28: 75.4% across the five files (sections.ts 67.5%,
+  // 74.0% after the tests it prompted). A run below 70% fails, so a change
+  // that leaves edits untested is noticed; raise it as the score rises.
+  thresholds: { high: 80, low: 70, break: 70 },
   tempDirName: ".stryker-tmp",
   cleanTempDir: "always",
 };

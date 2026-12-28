@@ -32,6 +32,7 @@ overrides:
   terser: ^5.51.3 # sourcesContent leak
   js-yaml@4: ^4.3.2 # CPU DoS via merge keys (ESLint config loader)
   nanoid: ^3.3.17 # custom generators loop forever when size is zero
+  parse5: ^8.1.1 # DoS via low-surrogate pairing; reached only by Solid's JSX compiler at build time
 
 # CI fails on a high or critical advisory in a production dependency. An
 # advisory that has been reviewed and found not to apply goes here, with

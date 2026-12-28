@@ -44,6 +44,23 @@ Two labels appear inside entries:
 If a release is quiet, that is the information. The intent is that the rare
 entry needing your attention cannot get lost among routine ones.
 
+## 1.4.1 — 2026-12-28
+
+**Taking this update:** redeploy. Nothing else.
+
+### Fixed
+
+- **Security** — Better Auth to 1.7.32, for an advisory reported since 1.4.0
+  (high): a phone number could be claimed before it was verified. NoteMesh
+  does not use Better Auth's phone-number sign-in, so the flaw was not
+  reachable here, but the library runs in the server. Its database schema is
+  unchanged from 1.7.14: an instance created on 1.4.0 upgrades in place and
+  its account still signs in. The MCP SDK moves to 1.32.3. `parse5` is
+  overridden to 8.1.1 (high, a denial of service); only Solid's JSX compiler
+  uses it, at build time, and the built pages are byte-for-byte the same. The
+  four left are moderate advisories in `glob` and `minimatch`, build tooling
+  fixed only in new majors that vinxi does not accept.
+
 ## 1.4.0 — 2026-12-18
 
 **Taking this update:** redeploy. Nothing else.

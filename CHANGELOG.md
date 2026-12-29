@@ -55,6 +55,15 @@ entry needing your attention cannot get lost among routine ones.
   saved, with no message, while the old timezone stayed in force. The page now
   shows the server's reason and the field goes back to the saved timezone.
 
+- **A `<!--` in the middle of a line no longer hides the rest of the note.**
+  Written in a sentence or a table cell, an opener with no closer used to
+  start a comment that ran to the next `-->` or the end of the note: the
+  headings, tasks, tags and links after it dropped out of search and the
+  outline, and `edit_section` and `edit_table` could no longer find the
+  blocks and table rows there. As in CommonMark, only a line that starts with
+  `<!--` now opens a comment that spans lines. Found by the new property
+  tests (#76). The index is rebuilt on start, so redeploying is enough.
+
 ### Changed
 
 - Stricter static checks (#76): ESLint now reads TypeScript types and refuses

@@ -18,3 +18,7 @@ dist/
 /blob-report/
 /.playwright/
 /.uat-data
+
+# Mutation testing
+/reports/
+/.stryker-tmp/

@@ -44,7 +44,7 @@ Two labels appear inside entries:
 If a release is quiet, that is the information. The intent is that the rare
 entry needing your attention cannot get lost among routine ones.
 
-## Unreleased
+## 1.4.2 — 2026-12-29
 
 **Taking this update:** redeploy. Nothing else.
 
@@ -72,6 +72,10 @@ entry needing your attention cannot get lost among routine ones.
   manual run reports in the log, and a write made while stopped is published
   by the first run after Start. Found by a new model-based test that runs
   random sequences of start, stop, writes and manual syncs (#76).
+
+- **Security** — `node-forge` to 1.5.0, for two high advisories published on
+  2026-12-28 (certificate checks). Only the development server uses it;
+  nothing in the production image does.
 
 ### Changed
 

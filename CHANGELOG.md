@@ -64,6 +64,15 @@ entry needing your attention cannot get lost among routine ones.
   `<!--` now opens a comment that spans lines. Found by the new property
   tests (#76). The index is rebuilt on start, so redeploying is enough.
 
+- **Stopped sync stays stopped.** On the git and cloud storage backends, a
+  sync run that finished after a stop set the state back to running: so did
+  **Manual Sync** on a stopped service, and so did a run that a tool's write
+  scheduled. The Status tab then showed Running, with a Stop button, while
+  nothing was scheduled to sync. Now only Start leaves the stopped state; a
+  manual run reports in the log, and a write made while stopped is published
+  by the first run after Start. Found by a new model-based test that runs
+  random sequences of start, stop, writes and manual syncs (#76).
+
 ### Changed
 
 - Stricter static checks (#76): ESLint now reads TypeScript types and refuses

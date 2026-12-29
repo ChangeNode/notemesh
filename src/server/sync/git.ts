@@ -106,6 +106,16 @@ class GitBackend implements SyncBackend {
     if (next !== this._state) this.stateSince = Date.now();
     this._state = next;
   }
+  /**
+   * A cycle's outcome. Only start and resetAndStart take a backend out of
+   * "stopped": a cycle that finishes after a stop (one already in flight, or
+   * a manual syncNow) reports in the log and leaves the state alone. Found by
+   * the lifecycle model test (#76), where a push landing after a stop set the
+   * state back to "running".
+   */
+  private settle(next: SyncState) {
+    if (this._state !== "stopped") this.state = next;
+  }
   startedAt: number | null = null;
   lastActivityAt: number | null = null;
   restartCount = 0;
@@ -193,6 +203,9 @@ class GitBackend implements SyncBackend {
   // otherwise keep resetting the timer and never publish anything.
   notifyLocalChange(change: { tool: string; path: string }) {
     if (this.pending.length < 200) this.pending.push(change);
+    // Stopped means no git runs. The write is not lost: the next start's
+    // first cycle commits whatever `git status` shows.
+    if (this.state === "stopped") return;
     const now = Date.now();
     const maxWait = Math.max(MIN_MAX_WAIT_MS, debounceMs() * 6);
     if (this.pushDeadline === null) this.pushDeadline = now + maxWait;
@@ -250,7 +263,7 @@ class GitBackend implements SyncBackend {
       return true;
     } catch (e: unknown) {
       this.log(`[git] ${reason} cycle failed: ${e instanceof Error ? e.message : String(e)}`, "error");
-      this.state = "backoff";
+      this.settle("backoff");
       return false;
     } finally {
       this.busy = false;
@@ -306,14 +319,14 @@ class GitBackend implements SyncBackend {
   private async fetch(cfg: GitConfig): Promise<boolean> {
     const res = await runGit(["fetch", "--prune", "origin", cfg.branch], { authenticated: true });
     if (res.ok) {
-      if (this.state === "backoff" || this.state === "needs-reauth") this.state = "running";
+      if (this.state === "backoff" || this.state === "needs-reauth") this.settle("running");
       return true;
     }
     if (looksLikeAuthFailure(res.combined)) {
-      this.state = "needs-reauth";
+      this.settle("needs-reauth");
       this.log(`[git] authentication rejected — check the access token`, "error");
     } else {
-      this.state = "backoff";
+      this.settle("backoff");
       this.restartCount += 1;
       this.log(`[git] fetch failed: ${res.combined.trim()}`, "error");
     }
@@ -349,7 +362,7 @@ class GitBackend implements SyncBackend {
         // vault mid-merge with markers on disk.
         await runGit(["merge", "--abort"]);
         this.log(`[git] merge failed after a clean probe; aborted`, "error");
-        this.state = "backoff";
+        this.settle("backoff");
         return false;
       }
       const n = Number(behind.stdout.trim());
@@ -367,7 +380,7 @@ class GitBackend implements SyncBackend {
     });
     if (!outcome.ok) {
       this.log(`[git] ${outcome.message}`, "error");
-      this.state = "backoff";
+      this.settle("backoff");
       return false;
     }
     // Recorded, bounded, and not a state. The copy is written and about to be
@@ -396,12 +409,12 @@ class GitBackend implements SyncBackend {
   private async push(cfg: GitConfig): Promise<boolean> {
     const res = await runGit(["push", "origin", `HEAD:${cfg.branch}`], { authenticated: true });
     if (res.ok) {
-      this.state = "running";
+      this.settle("running");
       this.log(`[git] pushed to ${cfg.branch}`);
       return true;
     }
     if (looksLikeAuthFailure(res.combined)) {
-      this.state = "needs-reauth";
+      this.settle("needs-reauth");
       this.log(`[git] push rejected: authentication failed`, "error");
       return false;
     }

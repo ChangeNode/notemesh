@@ -101,6 +101,17 @@ async function configuredBackend() {
   return { backend: gitBackend(), vault: env.vaultDir };
 }
 
+/**
+ * Start the backend and let its start-up cycle finish. Only a started backend
+ * reports a cycle's outcome in its state: a manual cycle on a stopped one
+ * leaves it stopped (#76).
+ */
+async function started(backend: { start(): void; status(): { activity: { active: boolean } }; getLogs(): { level?: string; line: string }[] }) {
+  backend.start();
+  await vi.waitFor(() => expect(backend.status().activity.active).toBe(false), { timeout: 10_000 });
+  expect(backend.getLogs().filter((l) => l.level === "error").map((l) => l.line)).toEqual([]);
+}
+
 describe("a conflict, end to end", () => {
   it("pushes the conflicted copy to the remote and stays running", async () => {
     const { backend, vault } = await configuredBackend();
@@ -117,8 +128,7 @@ describe("a conflict, end to end", () => {
     commitAll(device, "device: append");
     git(device, "push", "-q");
 
-    const result = await backend.syncNow();
-    expect(result.ok, result.output).toBe(true);
+    await started(backend);
 
     // Never a stuck state. The cycle ended in a push, so it is simply running.
     const status = backend.status();
@@ -173,8 +183,7 @@ describe("what a conflict tells connectors", () => {
     expect(takeNotices("phone")).toEqual([]);
 
     const before = Date.now();
-    const result = await backend.syncNow();
-    expect(result.ok, result.output).toBe(true);
+    await started(backend);
 
     const copy = backend.status().conflicts![0].copies![0]!;
     const notices = takeNotices("phone");

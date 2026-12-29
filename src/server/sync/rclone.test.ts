@@ -44,6 +44,12 @@ async function configure(conf = "[fake]\ntype = local\n", resync = true) {
   return { backend: rcloneBackend(), remote };
 }
 
+/** Start the backend and let its first run finish: only a started backend reports a run's outcome in its state. */
+async function started(backend: { start(): void; status(): { activity: { active: boolean } } }) {
+  backend.start();
+  await vi.waitFor(() => expect(backend.status().activity.active).toBe(false));
+}
+
 function argsLog(): string[] {
   const p = path.join(root, "bin", "bisync-args.log");
   return fs.existsSync(p) ? fs.readFileSync(p, "utf8").trim().split("\n") : [];
@@ -76,7 +82,7 @@ describe("RcloneBackend", () => {
 
   it("locks out when bisync demands a resync, stops retrying, and recovers on request", async () => {
     const { backend } = await configure(undefined, false);
-    expect((await backend.syncNow()).ok).toBe(false);
+    await started(backend);
     expect(backend.status().state).toBe("needs-resync");
     const runs = argsLog().length;
     // Latched: a plain run is not attempted again.
@@ -95,7 +101,7 @@ describe("RcloneBackend", () => {
   it("stops at the deletion safety check, and applies the deletions only on --force", async () => {
     const { backend } = await configure();
     process.env.FAKE_RCLONE_MODE = "deletes";
-    await backend.syncNow();
+    await started(backend);
     expect(backend.status().state).toBe("needs-resync");
     expect(backend.getLogs().some((l) => /more than half the files/.test(l.line))).toBe(true);
     const before = argsLog().length;
@@ -132,8 +138,21 @@ describe("RcloneBackend", () => {
     const { backend } = await configure();
     const { setSetting } = await import("../db");
     setSetting("rclone_conf", "not.a.valid.ciphertext");
-    await backend.syncNow();
+    await started(backend);
     expect(backend.status().state).toBe("needs-reauth");
+    backend.stop();
+  });
+
+  it("leaves a stopped backend stopped after a manual run, whatever the outcome", async () => {
+    // The Status tab offers Manual Sync while stopped. A run that set the
+    // state from its outcome showed "Running", with nothing scheduled (#76).
+    const { backend } = await configure();
+    expect((await backend.syncNow()).ok).toBe(true);
+    expect(backend.status().state).toBe("stopped");
+    process.env.FAKE_RCLONE_MODE = "deletes";
+    await backend.syncNow();
+    expect(backend.status().state).toBe("stopped");
+    expect(backend.getLogs().some((l) => /more than half the files/.test(l.line))).toBe(true);
   });
 });
 

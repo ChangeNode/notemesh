@@ -26,6 +26,20 @@ describe("HTML comments and code spans", () => {
     expect(headings("<!-- start\n# Hidden\n- [ ] hidden\nend --> # not a heading\n# Shown\n")).toEqual(["Shown"]);
   });
 
+  it("does not open a comment from mid-line text that never closes", () => {
+    // CommonMark opens an HTML block only at the start of a line. Found by
+    // the property tests (#76): a sentence mentioning <!-- hid what followed.
+    const r = extractStructure("Write <!-- to start a comment.\n\n# Section\n\n- [ ] task #tag\n");
+    expect(r.headings.map((h) => h.text)).toEqual(["Section"]);
+    expect(r.tasks).toHaveLength(1);
+  });
+
+  it("keeps table rows after a cell that contains <!--", () => {
+    const r = extractStructure("| A |\n| - |\n| <!-- |\n| after |\n\n# Below\n", { textLines: true });
+    expect(r.textLines).toEqual([1, 2, 3, 4, 6]);
+    expect(r.headings.map((h) => h.text)).toEqual(["Below"]);
+  });
+
   it("closes a comment at the first -->, backticks or not", () => {
     // Inside an HTML comment there are no code spans; CommonMark ends the
     // block at the first closer. So the backticked closer really closes.

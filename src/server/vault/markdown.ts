@@ -295,8 +295,15 @@ export function extractStructure(body: string, opts: { textLines?: boolean } = {
       line = line.slice(0, a) + " " + line.slice(b);
       spans = spans.slice(0, a) + " " + spans.slice(b);
     }
+    // An opener with no closer on its line starts a comment only where
+    // CommonMark starts an HTML block: at the beginning of the line. Anywhere
+    // else it is literal text. A note that mentions "<!--" mid-sentence or in
+    // a table cell used to hide every heading, block and table row after it;
+    // property tests found it (#76). An inline comment that closes on a later
+    // line of its paragraph is now read as text, which can only show a little
+    // extra text, never hide structure: no heading or table can sit inside one.
     const open = spans.indexOf("<!--");
-    if (open >= 0) {
+    if (open >= 0 && /^ {0,3}<!--/.test(lines[i]) && spans.slice(0, open).trim() === "") {
       inComment = true;
       line = line.slice(0, open);
     }

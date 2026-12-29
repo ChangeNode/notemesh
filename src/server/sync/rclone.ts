@@ -103,6 +103,10 @@ class RcloneBackend implements SyncBackend {
     if (next !== this._state) this.stateSince = Date.now();
     this._state = next;
   }
+  /** A run's outcome. As in the git backend: only start takes it out of "stopped". */
+  private settle(next: SyncState) {
+    if (this._state !== "stopped") this.state = next;
+  }
   startedAt: number | null = null;
   lastActivityAt: number | null = null;
   restartCount = 0;
@@ -160,6 +164,8 @@ class RcloneBackend implements SyncBackend {
   }
 
   notifyLocalChange(_change: { tool: string; path: string }) {
+    // Stopped means no rclone runs; the next start's first run picks the write up.
+    if (this.state === "stopped") return;
     const now = Date.now();
     const debounce = seconds("rclone_debounce_seconds", DEFAULT_DEBOUNCE_SECONDS);
     const maxWait = Math.max(MIN_MAX_WAIT_MS, debounce * 6);
@@ -238,18 +244,18 @@ class RcloneBackend implements SyncBackend {
       if (res.ok) {
         if (resync) deleteSetting("rclone_resync");
         this.record(res.combined);
-        this.state = "running";
+        this.settle("running");
         if (resync || opts.force) this.log(`[rclone] ${resync ? "resync" : "forced run"} complete; syncing normally`);
         return true;
       }
       if (res.unreadable) {
-        this.state = "needs-reauth";
+        this.settle("needs-reauth");
         this.log(`[rclone] ${res.combined} Enter the remote again in Setup.`, "error");
       } else if (looksLikeRcloneAuthFailure(res.combined)) {
-        this.state = "needs-reauth";
+        this.settle("needs-reauth");
         this.log("[rclone] the remote rejected its credentials; update them in Setup", "error");
       } else if (looksLikeTooManyDeletes(res.combined)) {
-        this.state = "needs-resync";
+        this.settle("needs-resync");
         this.log(
           "[rclone] stopped: more than half the files would be deleted on one side, which is how a lost " +
             "connection or a renamed top folder looks. Choose on the Status tab whether to apply the deletions " +
@@ -257,17 +263,17 @@ class RcloneBackend implements SyncBackend {
           "error",
         );
       } else if (looksLikeResyncRequired(res.combined)) {
-        this.state = "needs-resync";
+        this.settle("needs-resync");
         this.log("[rclone] bisync needs a resync before it will run again; see the Status tab", "error");
       } else {
-        this.state = "backoff";
+        this.settle("backoff");
         this.restartCount += 1;
         this.log(`[rclone] ${reason} run failed (exit ${res.code ?? "?"})`, "error");
       }
       return false;
     } catch (e: unknown) {
       this.log(`[rclone] ${reason} run failed: ${e instanceof Error ? e.message : String(e)}`, "error");
-      this.state = "backoff";
+      this.settle("backoff");
       return false;
     } finally {
       this.busy = false;

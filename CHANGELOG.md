@@ -55,6 +55,24 @@ entry needing your attention cannot get lost among routine ones.
   saved, with no message, while the old timezone stayed in force. The page now
   shows the server's reason and the field goes back to the saved timezone.
 
+- **A `<!--` in the middle of a line no longer hides the rest of the note.**
+  Written in a sentence or a table cell, an opener with no closer used to
+  start a comment that ran to the next `-->` or the end of the note: the
+  headings, tasks, tags and links after it dropped out of search and the
+  outline, and `edit_section` and `edit_table` could no longer find the
+  blocks and table rows there. As in CommonMark, only a line that starts with
+  `<!--` now opens a comment that spans lines. Found by the new property
+  tests (#76). The index is rebuilt on start, so redeploying is enough.
+
+- **Stopped sync stays stopped.** On the git and cloud storage backends, a
+  sync run that finished after a stop set the state back to running: so did
+  **Manual Sync** on a stopped service, and so did a run that a tool's write
+  scheduled. The Status tab then showed Running, with a Stop button, while
+  nothing was scheduled to sync. Now only Start leaves the stopped state; a
+  manual run reports in the log, and a write made while stopped is published
+  by the first run after Start. Found by a new model-based test that runs
+  random sequences of start, stop, writes and manual syncs (#76).
+
 ### Changed
 
 - Stricter static checks (#76): ESLint now reads TypeScript types and refuses

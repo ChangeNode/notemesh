@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { lineNo, optionalLineNo } from "../vault/lines";
 import { z } from "zod";
 import { getSetting } from "../db";
 import { withBoundary, fenceEach, fenceDeep, fenceInline } from "./boundary";
@@ -484,7 +485,7 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
     },
     safe(({ path, oldString, newString, line, replaceAll, ifMatch }: EditArgs) => {
       assertVersion(path, ifMatch);
-      const res = previewEdit(path, oldString, newString, { line, replaceAll });
+      const res = previewEdit(path, oldString, newString, { line: optionalLineNo(line), replaceAll });
       return json(withBoundary({ ...res, matches: fenceEach(res.matches, "text") }));
     }),
   );
@@ -612,7 +613,7 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
       },
       safe(({ path, oldString, newString, line, replaceAll, ifMatch }: EditArgs) => {
         assertVersion(path, ifMatch);
-        const res = editNote(path, oldString, newString, { line, replaceAll });
+        const res = editNote(path, oldString, newString, { line: optionalLineNo(line), replaceAll });
         w(res.path, "edit_note");
         return json(res);
       }),
@@ -656,7 +657,9 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
           ifMatch?: string;
         }) => {
           assertVersion(a.path, a.ifMatch);
-          const res = editSection(a.path, a.targetType, a.target, a.operation, a.content, { line: a.line });
+          const res = editSection(a.path, a.targetType, a.target, a.operation, a.content, {
+            line: optionalLineNo(a.line),
+          });
           if (res.changed) w(res.path, "edit_section");
           return json(withBoundary({ ...res, target: fenceInline(res.target) }));
         },
@@ -695,7 +698,7 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
           ifMatch?: string;
         }) => {
           assertVersion(a.path, a.ifMatch);
-          const res = editTable(a.path, { heading: a.heading, block: a.block, line: a.line }, a.operation, {
+          const res = editTable(a.path, { heading: a.heading, block: a.block, line: optionalLineNo(a.line) }, a.operation, {
             rows: a.rows,
             row: a.row,
             count: a.count,
@@ -1039,7 +1042,7 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
       },
       safe(({ path, line, ifMatch }: { path: string; line: number; ifMatch?: string }) => {
         assertVersion(path, ifMatch);
-        const res = toggleTask(path, line);
+        const res = toggleTask(path, lineNo(line));
         w(path, "toggle_task");
         return json(res);
       }),
@@ -1251,7 +1254,7 @@ export function createMcpServer(access: McpAccess, req: RequestInfo = {}): McpSe
       inputSchema: TABLE_ARGS,
     },
     safe(({ path, heading, block, line }: TableArgs) => {
-      const t = readTable(path, { heading, block, line });
+      const t = readTable(path, { heading, block, line: optionalLineNo(line) });
       return json(withBoundary({ ...t, columns: t.columns.map(fenceInline), rows: t.rows.map((r) => r.map(fenceInline)) }));
     }),
   );

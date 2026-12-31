@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { db } from "../db";
 import { env, intSetting } from "../env";
-import { VaultPathError, assertDescriptorInVault, formatBytes, toVaultRelative } from "./paths";
+import { VaultPathError, assertDescriptorInVault, formatBytes, toVaultRelative, type VaultPath } from "./paths";
 import { recordLocalModification } from "./modified";
 
 /**
@@ -239,7 +239,7 @@ export interface WriteOptions {
   sync?: boolean;
 }
 
-export function writeVaultFile(abs: string, content: string, opts: WriteOptions = {}): void {
+export function writeVaultFile(abs: VaultPath, content: string, opts: WriteOptions = {}): void {
   const bytes = Buffer.from(content, "utf8");
   assertHeadroom(bytes.length);
   const sync = opts.sync !== false;

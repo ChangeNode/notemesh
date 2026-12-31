@@ -4,6 +4,17 @@ import { env } from "../env";
 
 export class VaultPathError extends Error {}
 
+declare const vaultPathBrand: unique symbol;
+/**
+ * An absolute path that has passed the vault checks: inside the vault, no
+ * traversal, no dot-directory, no symlinked component (#76 step 5). Only this
+ * module mints one, through resolveNotePath, resolveFolderPath and
+ * isSafeVaultPath; the functions that open, read or write a vault file accept
+ * nothing else, so a client's raw string cannot reach the filesystem without
+ * passing a check. A test keeps the cast that mints it inside this file.
+ */
+export type VaultPath = string & { readonly [vaultPathBrand]: true };
+
 // Largest note we will read into memory. Vault content is synced from other
 // devices and must be treated as untrusted; an oversized file would otherwise
 // OOM the process (OWASP A10). 10 MB is far above any real markdown note.
@@ -28,7 +39,7 @@ export const MAX_WRITE_BYTES = MAX_NOTE_BYTES;
 // O_NOFOLLOW, and it becomes the same VaultPathError every other symlink guard
 // raises. Everything a caller then asks — fstat, a sniff of the head, the read
 // itself — is asked of this one descriptor, so it all describes one inode.
-export function openNoFollow(abs: string): number {
+export function openNoFollow(abs: VaultPath): number {
   let fd: number;
   try {
     fd = fs.openSync(abs, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
@@ -101,7 +112,7 @@ export function assertDescriptorInVault(fd: number): void {
  * descriptor is one inode, fixed at the open, and the open refuses to follow.
  */
 export function withVaultFile<T>(
-  abs: string,
+  abs: VaultPath,
   fn: (file: { stat: fs.Stats; head: Buffer; read: () => Buffer<ArrayBuffer> }) => T,
 ): T {
   const { fd, stat, head } = openVaultFile(abs);
@@ -117,7 +128,7 @@ export function withVaultFile<T>(
  * outlive a callback: the download route streams from it. The caller owns
  * the descriptor and closes it, and on any throw here it is already closed.
  */
-export function openVaultFile(abs: string): { fd: number; stat: fs.Stats; head: Buffer } {
+export function openVaultFile(abs: VaultPath): { fd: number; stat: fs.Stats; head: Buffer } {
   const fd = openNoFollow(abs);
   try {
     const stat = fs.fstatSync(fd);
@@ -136,7 +147,7 @@ export function openVaultFile(abs: string): { fd: number; stat: fs.Stats; head: 
 // sniffs each opening the path again in between. Four separate resolutions,
 // and a symlink swapped in by sync between any two of them was followed by the
 // next. Now it is withVaultFile: one open, one inode, nothing to redirect.
-export function readVaultFile(abs: string): string {
+export function readVaultFile(abs: VaultPath): string {
   return withVaultFile(abs, ({ stat, head, read }) => {
     if (stat.size > MAX_NOTE_BYTES) {
       throw new VaultPathError(
@@ -195,7 +206,7 @@ export function isLfsPointerHead(head: Buffer): boolean {
 // Path-based forms of the two sniffs. No production caller any more — every
 // reader sniffs the head of its own descriptor — but the unit tests use them.
 // False on any error, as before: a missing file is not binary and not a pointer.
-function sniffHead(abs: string): Buffer | null {
+function sniffHead(abs: VaultPath): Buffer | null {
   let fd: number | undefined;
   try {
     fd = openNoFollow(abs);
@@ -207,12 +218,12 @@ function sniffHead(abs: string): Buffer | null {
   }
 }
 
-export function isBinaryFile(abs: string): boolean {
+export function isBinaryFile(abs: VaultPath): boolean {
   const head = sniffHead(abs);
   return head !== null && hasNul(head);
 }
 
-export function isLfsPointer(abs: string): boolean {
+export function isLfsPointer(abs: VaultPath): boolean {
   const head = sniffHead(abs);
   return head !== null && isLfsPointerHead(head);
 }
@@ -235,7 +246,7 @@ const CONTROL_OR_BIDI =
 // Resolve a user/LLM-supplied note path to an absolute path inside the vault.
 // Rejects traversal, absolute paths, and the .obsidian config directory.
 // Appends .md when no extension is given.
-export function resolveNotePath(notePath: string, opts: { allowMissingExt?: boolean } = {}): string {
+export function resolveNotePath(notePath: string, opts: { allowMissingExt?: boolean } = {}): VaultPath {
   // Normalize to NFC so client input and on-disk (often NFD on macOS) names
   // compare and round-trip consistently.
   let p = notePath.normalize("NFC").trim().replace(/\\/g, "/");
@@ -263,7 +274,7 @@ export function resolveNotePath(notePath: string, opts: { allowMissingExt?: bool
     }
     cur = path.dirname(cur);
   }
-  return abs;
+  return abs as VaultPath;
 }
 
 export function toVaultRelative(abs: string): string {
@@ -272,7 +283,7 @@ export function toVaultRelative(abs: string): string {
 
 // True only if `abs` is inside the vault and no path component is a symlink.
 // Used by the indexer to backstop chokidar (which may hand us symlinked paths).
-export function isSafeVaultPath(abs: string): boolean {
+export function isSafeVaultPath(abs: string): abs is VaultPath {
   const rel = path.relative(env.vaultDir, abs);
   if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return false;
   if (rel.split(path.sep).some((s) => s.startsWith(".") && s !== ".")) return false;
@@ -289,6 +300,6 @@ export function isSafeVaultPath(abs: string): boolean {
 }
 
 // Folder variant (no extension appending).
-export function resolveFolderPath(folder: string): string {
+export function resolveFolderPath(folder: string): VaultPath {
   return resolveNotePath(folder === "" || folder === "/" ? "." : folder, { allowMissingExt: true });
 }

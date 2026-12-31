@@ -10,8 +10,12 @@ import { resolveNotePath, readVaultFile, toVaultRelative, VaultPathError } from 
  * that are safe. Two notes with the same bytes share a version, which is what
  * ifMatch asks: is the note still what I read?
  */
-export function noteVersion(content: string): string {
-  return crypto.createHash("sha256").update(content, "utf8").digest("hex").slice(0, 16);
+declare const noteVersionBrand: unique symbol;
+/** What noteVersion returns, and nothing else: a caller's ifMatch stays a plain string until compared. */
+export type NoteVersion = string & { readonly [noteVersionBrand]: true };
+
+export function noteVersion(content: string): NoteVersion {
+  return crypto.createHash("sha256").update(content, "utf8").digest("hex").slice(0, 16) as NoteVersion;
 }
 
 /**

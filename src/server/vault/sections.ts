@@ -1,7 +1,8 @@
+import type { LineNo } from "./lines";
 import { assertLineDelta, assertOutsideUnchanged, assertSingleInsertion } from "./guard";
 import fs from "node:fs";
 import { parse as parseYaml } from "yaml";
-import { resolveNotePath, readVaultFile, toVaultRelative, VaultPathError } from "./paths";
+import { resolveNotePath, readVaultFile, toVaultRelative, VaultPathError, type VaultPath } from "./paths";
 import { writeVaultFile } from "./disk";
 import { extractStructure, splitFrontmatter, normalizeFrontmatter, LIST_ITEM } from "./markdown";
 import { assertWriteSize, blockLines, insertAtSectionEnd, insertAtSectionStart, type Section } from "./notes";
@@ -61,7 +62,7 @@ export interface DocumentMap {
 }
 
 interface Doc {
-  abs: string;
+  abs: VaultPath;
   rel: string;
   content: string;
   eol: string;
@@ -250,7 +251,7 @@ function describeHeading(h: MapHeading): string {
  * picks one outright. A path matches the end of a heading's chain, so a
  * note's title heading need not be spelled out.
  */
-function findHeading(doc: Doc, target: string, line?: number): MapHeading {
+function findHeading(doc: Doc, target: string, line?: LineNo): MapHeading {
   const wanted = target.trim().replace(/^#{1,6}\s+/, "");
   if (wanted === "") throw new VaultPathError("Heading must not be empty");
   const { headings } = doc;
@@ -352,7 +353,7 @@ function contentFor(op: SectionOperation, content: string | undefined): string {
   return content;
 }
 
-function editHeading(doc: Doc, target: string, op: SectionOperation, content: string, line?: number) {
+function editHeading(doc: Doc, target: string, op: SectionOperation, content: string, line?: LineNo) {
   const h = findHeading(doc, target, line);
   const sec = section(h);
   const lines = doc.lines;
@@ -473,7 +474,7 @@ export function editSection(
   target: string,
   op: SectionOperation,
   content?: string,
-  opts: { line?: number } = {},
+  opts: { line?: LineNo } = {},
 ): SectionEdit {
   if (opts.line !== undefined && targetType !== "heading") {
     throw new VaultPathError("line chooses between headings with the same text; it does not apply to a block or a property");
@@ -513,7 +514,7 @@ export interface TableTarget {
   /** The table this block id names. */
   block?: string;
   /** The table that contains this line. */
-  line?: number;
+  line?: LineNo;
 }
 
 function findTable(doc: Doc, t: TableTarget): MapTable {

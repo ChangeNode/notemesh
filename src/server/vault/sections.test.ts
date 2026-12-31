@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
+import { lineNo } from "./lines";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -157,13 +158,13 @@ describe("editSection: headings", () => {
     put("N.md", NOTE);
     editSection("N.md", "heading", "Second > Notes", "append", "by path");
     expect(get("N.md")).toContain("Second notes.\n\nby path\n");
-    editSection("N.md", "heading", "Notes", "append", "by line", { line: 25 });
+    editSection("N.md", "heading", "Notes", "append", "by line", { line: lineNo(25) });
     expect(get("N.md")).toContain("text ^notablock\n```\n\nby line\n\n# Second");
   });
 
   it("refuses a line that is a different heading", () => {
     put("N.md", NOTE);
-    expect(() => editSection("N.md", "heading", "Notes", "append", "x", { line: 9 })).toThrow(
+    expect(() => editSection("N.md", "heading", "Notes", "append", "x", { line: lineNo(9) })).toThrow(
       /Line 9 of N.md is the heading "Log", not "Notes"/,
     );
   });
@@ -255,7 +256,7 @@ describe("editSection: blocks", () => {
 
   it("refuses line for a block target", () => {
     put("N.md", NOTE);
-    expect(() => editSection("N.md", "block", "para", "delete", undefined, { line: 3 })).toThrow(/line chooses/);
+    expect(() => editSection("N.md", "block", "para", "delete", undefined, { line: lineNo(3) })).toThrow(/line chooses/);
   });
 });
 
@@ -332,7 +333,7 @@ describe("tables", () => {
     put("T.md", two);
     expect(() => readTable("T.md")).toThrow(/2 tables in T.md, at lines 3, 9. Pass line/);
     expect(readTable("T.md", { heading: "Two" }).rows).toEqual([["2"]]);
-    expect(readTable("T.md", { line: 4 }).rows).toEqual([["1"]]);
+    expect(readTable("T.md", { line: lineNo(4) }).rows).toEqual([["1"]]);
     put("N.md", NOTE);
     expect(readTable("N.md", { block: "tracker" }).columns).toEqual(["Company", "Stage"]);
   });

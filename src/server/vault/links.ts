@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { db } from "../db";
-import { env } from "../env";
-import { readVaultFile } from "./paths";
+import { readVaultFile, resolveNotePath, type VaultPath } from "./paths";
 import { writeVaultFile } from "./disk";
 import { maskCodeSpans } from "./markdown";
 
@@ -151,7 +150,15 @@ export function rewriteLinksForMoves(moves: Map<string, string>): RewriteResult 
   for (const [source, targets] of bySource) {
     // A source that moved itself is read where it is now.
     const rel = moves.get(source) ?? source;
-    const abs = path.join(env.vaultDir, rel);
+    // Through the same checks as any client path. The index only holds safe
+    // paths, so a refusal here means something else is wrong: that note is
+    // skipped rather than written.
+    let abs: VaultPath;
+    try {
+      abs = resolveNotePath(rel, { allowMissingExt: true });
+    } catch {
+      continue;
+    }
     if (!fs.existsSync(abs)) continue;
     const content = readVaultFile(abs);
     const rewritten = rewriteText(content, new Set(targets.keys()), (t) => {

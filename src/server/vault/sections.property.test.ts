@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it as vitestIt } from "vitest";
+import { lineNo } from "./lines";
 import fc from "fast-check";
 import fs from "node:fs";
 import os from "node:os";
@@ -135,7 +136,7 @@ describe("an addressed edit changes its target and nothing else", () => {
         const h = headings[pick % headings.length];
         const before = note.split("\n");
 
-        editSection("P.md", "heading", h.text, "replace", content, { line: h.line });
+        editSection("P.md", "heading", h.text, "replace", content, { line: lineNo(h.line) });
         const after = get("P.md").split("\n");
 
         const tail = before.length - h.endLine;
@@ -160,7 +161,7 @@ describe("an addressed edit changes its target and nothing else", () => {
           const h = headings[pick % headings.length];
           const before = note.split("\n");
 
-          editSection("P.md", "heading", h.text, op, op === "delete" ? undefined : content, { line: h.line });
+          editSection("P.md", "heading", h.text, op, op === "delete" ? undefined : content, { line: lineNo(h.line) });
           const after = nonBlank(get("P.md").split("\n"));
 
           const added = nonBlank(blockLines(content));

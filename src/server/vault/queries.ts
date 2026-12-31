@@ -1,3 +1,4 @@
+import { lineIndex, type LineNo } from "./lines";
 import { assertTaskToggle } from "./guard";
 import fs from "node:fs";
 import { countWords, stripCr } from "./text";
@@ -222,13 +223,13 @@ export function listTasks(filter: "all" | "todo" | "daily" = "all"): TaskItem[] 
   return rows.map((r) => ({ ...r, done: r.done === 1 }));
 }
 
-export function toggleTask(notePath: string, line: number): TaskItem {
+export function toggleTask(notePath: string, line: LineNo): TaskItem {
   const abs = resolveNotePath(notePath);
   if (!fs.existsSync(abs)) throw new VaultPathError(`Note not found: ${notePath}`);
   const lines = readVaultFile(abs).split("\n");
   const before = [...lines];
-  const idx = line - 1;
-  if (idx < 0 || idx >= lines.length) throw new VaultPathError(`Line ${line} is out of range`);
+  const idx = lineIndex(line);
+  if (idx >= lines.length) throw new VaultPathError(`Line ${line} is out of range`);
   // Match without the carriage return, then put it back: joining with "\n"
   // preserves every other line's ending, and this one must not become the
   // exception — a single toggle would otherwise rewrite the whole file.

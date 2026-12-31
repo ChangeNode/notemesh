@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { lineNo } from "./lines";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -99,10 +100,10 @@ describe("a damaging edit is refused and nothing is written", () => {
     const { toggleTask } = await import("./queries");
     const { EditRefused } = await import("./guard");
     fault.strip = true;
-    expect(() => toggleTask("N.md", 2)).toThrow(EditRefused);
+    expect(() => toggleTask("N.md", lineNo(2))).toThrow(EditRefused);
     expect(get("N.md")).toBe(note);
     fault.strip = false;
-    expect(toggleTask("N.md", 2).done).toBe(true);
+    expect(toggleTask("N.md", lineNo(2)).done).toBe(true);
     expect(get("N.md")).toBe("# T\n- [x] a task\n");
   });
 });

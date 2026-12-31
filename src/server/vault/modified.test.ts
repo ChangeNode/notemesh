@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// The low-level layer is fed crafted paths on purpose here: these tests are
+// the second lock, behind resolveNotePath.
+import type { VaultPath } from "./paths";
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import os from "node:os";
@@ -160,7 +163,7 @@ describe("createdFor across a rewrite", () => {
     const { writeVaultFile } = await import("./disk");
     const before = createdFor("A.md", fs.statSync(abs));
     expect(before).toBeLessThanOrEqual(INSTANT);
-    writeVaultFile(abs, "two\n");
+    writeVaultFile((abs as VaultPath), "two\n");
     // A different inode, born now; created is still what it was.
     expect(createdFor("A.md", fs.statSync(abs))).toBe(before);
   });

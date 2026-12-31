@@ -28,6 +28,22 @@ describe("the workflows", () => {
     expect(readFileSync("pnpm-workspace.yaml", "utf8")).toMatch(/auditConfig:\n\s+ignoreCves:/);
   });
 
+  it("release from main without a hand-pushed tag, and tag only after the images", () => {
+    const wf = readFileSync(".github/workflows/release.yml", "utf8");
+    // A merged version bump is the release; a tag pushed by hand still works.
+    expect(wf).toMatch(/push:\n\s+branches: \[main\]\n\s+tags: \["v\*"\]/);
+    // Decided by the Release, so a run that stopped part-way can be run again.
+    expect(wf).toContain("releases/tags/$expected");
+    // The tag comes after the images and before the Release that needs it.
+    const build = wf.indexOf("name: Build and push");
+    const tag = wf.indexOf("name: Tag the commit");
+    const release = wf.indexOf("name: Create the GitHub Release");
+    expect(build).toBeGreaterThan(0);
+    expect(tag).toBeGreaterThan(build);
+    expect(release).toBeGreaterThan(tag);
+    expect(wf).toMatch(/concurrency:\n\s+group: release\n\s+cancel-in-progress: false/);
+  });
+
   it("have Dependabot moving the pins", () => {
     expect(readFileSync(".github/dependabot.yml", "utf8")).toMatch(/package-ecosystem: github-actions/);
   });

@@ -1,6 +1,15 @@
 name: Release
 
-# A version tag — v1.2.0 — publishes the image and the GitHub Release.
+# A version on main that has no GitHub Release yet publishes the image, tags
+# the commit vX.Y.Z and creates the Release. So merging a release PR (the
+# version bump and the dated changelog section) is the whole release: nobody
+# pushes a tag. Pushing a vX.Y.Z tag by hand still works and does the same.
+#
+# The tag is created after the images are pushed, and whether to release is
+# decided by the Release, not the tag: a run that fails part-way leaves no
+# Release, and running it again finishes the job. A tag this workflow pushes
+# starts no second run, because GitHub does not trigger workflows from a push
+# made with the workflow's own token.
 #
 # The image goes to two registries under the same tags: GitHub's own
 # (ghcr.io/changenode/notemesh, no account needed beyond this repo) and Docker
@@ -21,7 +30,14 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+
+# One release at a time: a tag pushed by hand and the merge it came from must
+# not both get as far as creating the Release.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write # the Release
@@ -30,19 +46,52 @@ permissions:
   attestations: write # provenance attestation: storing it (the 1.2.0 run lacked this and stopped here)
 
 jobs:
-  release:
+  # Which version, and whether it still needs releasing. On most pushes to
+  # main the version is already released and nothing else runs.
+  decide:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      VERSION: ${{ github.ref_name }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.decide.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: The tag names the version package.json carries
+      - name: The version, and whether it has a Release
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           expected="v$(node -p "require('./package.json').version")"
-          echo "tag: $VERSION  package.json: $expected"
-          test "$VERSION" = "$expected"
+          if [ "$REF_TYPE" = "tag" ]; then
+            # A tag pushed by hand must name the version package.json carries.
+            echo "tag: $REF_NAME  package.json: $expected"
+            test "$REF_NAME" = "$expected"
+          fi
+          # Released, not released (404), or unknown: an API failure stops the
+          # run rather than being read as "not released".
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$expected" --jq .tag_name 2>&1); then
+            echo "$expected is already released; nothing to do."
+          elif printf '%s' "$out" | grep -q "HTTP 404"; then
+            echo "Releasing $expected."
+            echo "version=$expected" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "$out" >&2
+            exit 1
+          fi
+
+  release:
+    needs: decide
+    if: needs.decide.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.decide.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: The changelog has a dated section for it
         run: node scripts/release-notes.mjs "$VERSION" > release-notes.md && wc -l release-notes.md
@@ -73,9 +122,11 @@ jobs:
           images: |
             ghcr.io/changenode/notemesh
             docker.io/wiverson/notemesh
+          # The version comes from package.json, not the ref: on a push to
+          # main there is no tag yet for the action to read.
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }}
             type=raw,value=latest
           labels: |
             org.opencontainers.image.title=NoteMesh
@@ -103,6 +154,24 @@ jobs:
           subject-name: ghcr.io/changenode/notemesh
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+
+      # After the images, so a build that fails leaves no tag behind. A tag
+      # that is already there (pushed by hand, or left by a run that stopped
+      # before the Release) must be on this commit.
+      - name: Tag the commit
+        run: |
+          # The commit the tag points at, if it exists: the peeled line for an
+          # annotated tag, the plain one for a lightweight tag.
+          at=$(git ls-remote --tags origin | awk -v t="refs/tags/$VERSION" '$2 == t "^{}" {p = $1} $2 == t {r = $1} END {print (p != "" ? p : r)}')
+          if [ -n "$at" ]; then
+            test "$at" = "$GITHUB_SHA" || { echo "$VERSION already exists, on $at, not $GITHUB_SHA" >&2; exit 1; }
+            echo "$VERSION is already on this commit."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$VERSION" -m "NoteMesh ${VERSION#v}" "$GITHUB_SHA"
+            git push origin "refs/tags/$VERSION"
+          fi
 
       - name: Create the GitHub Release
         env:

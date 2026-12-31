@@ -1,3 +1,4 @@
+import { assertSingleInsertion } from "./guard";
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "../env";
@@ -439,7 +440,9 @@ export function appendToNote(notePath: string, content: string, opts: SectionOpt
     const eol = existing.includes("\r\n") ? "\r\n" : "\n";
     const lines = existing.split(/\r?\n/);
     const sec = findSection(existing, lines, opts.heading, toVaultRelative(abs));
-    const next = insertAtSectionEnd(lines, sec, content).join(eol);
+    const out = insertAtSectionEnd(lines, sec, content);
+    assertSingleInsertion(toVaultRelative(abs), "append", lines, out, sec.headingIdx + 1, sec.endIdx + 1);
+    const next = out.join(eol);
     assertWriteSize(next);
     writeVaultFile(abs, next);
     return toVaultRelative(abs);
@@ -455,6 +458,7 @@ export function appendToNote(notePath: string, content: string, opts: SectionOpt
     else sep = "\n\n";
   }
   const next = existing + sep + content + (content.endsWith("\n") ? "" : "\n");
+  assertSingleInsertion(toVaultRelative(abs), "append", existing, next, existing.length, existing.length);
   assertWriteSize(next);
   writeVaultFile(abs, next);
   return toVaultRelative(abs);
@@ -469,7 +473,9 @@ export function prependToNote(notePath: string, content: string, opts: SectionOp
     const eol = existing.includes("\r\n") ? "\r\n" : "\n";
     const lines = existing.split(/\r?\n/);
     const sec = findSection(existing, lines, opts.heading, toVaultRelative(abs));
-    const next = insertAtSectionStart(lines, sec, content).join(eol);
+    const out = insertAtSectionStart(lines, sec, content);
+    assertSingleInsertion(toVaultRelative(abs), "prepend", lines, out, sec.headingIdx + 1, sec.headingIdx + 1);
+    const next = out.join(eol);
     assertWriteSize(next);
     writeVaultFile(abs, next);
     return toVaultRelative(abs);
@@ -482,6 +488,8 @@ export function prependToNote(notePath: string, content: string, opts: SectionOp
   const next = fmMatch
     ? existing.slice(0, fmMatch[0].length) + block + existing.slice(fmMatch[0].length)
     : block + existing;
+  const at = fmMatch ? fmMatch[0].length : 0;
+  assertSingleInsertion(toVaultRelative(abs), "prepend", existing, next, at, at);
   assertWriteSize(next);
   writeVaultFile(abs, next);
   return toVaultRelative(abs);

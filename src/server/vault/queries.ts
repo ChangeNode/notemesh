@@ -1,3 +1,4 @@
+import { assertTaskToggle } from "./guard";
 import fs from "node:fs";
 import { countWords, stripCr } from "./text";
 import { extractStructure, splitFrontmatter } from "./markdown";
@@ -225,6 +226,7 @@ export function toggleTask(notePath: string, line: number): TaskItem {
   const abs = resolveNotePath(notePath);
   if (!fs.existsSync(abs)) throw new VaultPathError(`Note not found: ${notePath}`);
   const lines = readVaultFile(abs).split("\n");
+  const before = [...lines];
   const idx = line - 1;
   if (idx < 0 || idx >= lines.length) throw new VaultPathError(`Line ${line} is out of range`);
   // Match without the carriage return, then put it back: joining with "\n"
@@ -235,6 +237,7 @@ export function toggleTask(notePath: string, line: number): TaskItem {
   if (!m) throw new VaultPathError(`Line ${line} is not a task`);
   const nowDone = m[2] === " ";
   lines[idx] = m[1] + (nowDone ? "x" : " ") + m[3] + (hadCr ? "\r" : "");
+  assertTaskToggle(toVaultRelative(abs), before, lines, idx);
   writeVaultFile(abs, lines.join("\n"));
   const text = stripCr(lines[idx]).replace(/^\s*[-*+]\s+\[[ xX]\]\s+/, "");
   return { path: notePath, line, text, done: nowDone };

@@ -187,3 +187,21 @@ describe("frontmatter the tools must not touch", () => {
     expect(readProperties("d.md")).toEqual({ created: "2026-08-06" });
   });
 });
+
+describe("removing the last property", () => {
+  it("keeps a body that opens with --- as body, not frontmatter", () => {
+    // Written bare, the body's own --- block was read as the note's
+    // frontmatter and its lines became properties. The write guard found it
+    // (#76); an empty block now stays in front of such a body.
+    put("b.md", "---\nstatus: draft\n---\n---\ntitle: a block in the body\n---\nBody text.\n");
+    expect(removeProperty("b.md", "status").changed).toBe(true);
+    expect(readProperties("b.md")).toEqual({});
+    expect(read("b.md")).toBe("---\n---\n---\ntitle: a block in the body\n---\nBody text.\n");
+  });
+
+  it("drops the block entirely for any other body", () => {
+    put("c.md", "---\nstatus: draft\n---\nBody text.\n");
+    removeProperty("c.md", "status");
+    expect(read("c.md")).toBe("Body text.\n");
+  });
+});

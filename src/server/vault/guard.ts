@@ -1,6 +1,7 @@
 import { audit } from "../audit";
 import { splitFrontmatter } from "./markdown";
 import { VaultPathError } from "./paths";
+import { insertionPoint, outsideUnchanged } from "./verified/insertion";
 
 /**
  * Postconditions on writes (#76 step 4).
@@ -63,13 +64,17 @@ export function assertOutsideUnchanged(
     tail = trimBlankEnd(trimBlankStart(tail));
     rest = trimBlankEnd(after);
   }
-  if (rest.length < head.length + tail.length) refuse(rel, what, "lines outside the target would be lost");
-  for (let i = 0; i < head.length; i++) {
-    if (rest[i] !== head[i]) refuse(rel, what, `line ${i + 1} would change`);
-  }
-  const offset = rest.length - tail.length;
-  for (let j = 0; j < tail.length; j++) {
-    if (rest[offset + j] !== tail[j]) refuse(rel, what, `line ${end + j + 1} would change`);
+  // The verdict is outsideUnchanged's, whose contract VerifyScript proves:
+  // true exactly when every kept line is where it belongs. What follows only
+  // words the refusal.
+  const kept = [...head, ...tail];
+  if (!outsideUnchanged(kept, rest, head.length, head.length)) {
+    if (rest.length < head.length + tail.length) refuse(rel, what, "lines outside the target would be lost");
+    const i = head.findIndex((line, n) => rest[n] !== line);
+    if (i >= 0) refuse(rel, what, `line ${i + 1} would change`);
+    const offset = rest.length - tail.length;
+    const j = tail.findIndex((line, n) => rest[offset + n] !== line);
+    refuse(rel, what, `line ${end + j + 1} would change`);
   }
   if (opts.tidy && before.length > 0 && before[before.length - 1] === "" && trimBlankEnd(after).length > 0) {
     if (after[after.length - 1] !== "") refuse(rel, what, "the note's final newline would be lost");
@@ -91,6 +96,17 @@ export function assertSingleInsertion(
   lo: number,
   hi: number,
 ): void {
+  // Lines: the verdict is insertionPoint's, proved sound and complete by
+  // VerifyScript. Text (a whole-note append or prepend) is compared character
+  // by character below, because splitting a large note into one-character
+  // strings to reuse the proof would cost far more than the check.
+  if (Array.isArray(before) && Array.isArray(after) && lo >= 0 && lo <= hi && hi <= before.length) {
+    const k = insertionPoint(before as readonly string[], after as readonly string[], lo, hi);
+    if (k === -1) refuse(rel, what, "text would be removed");
+    if (k === -2) refuse(rel, what, "existing text would change, not only gain an insertion");
+    if (k === -3) refuse(rel, what, "the insertion would land outside its target");
+    return;
+  }
   const b = before.length;
   const a = after.length;
   if (a < b) refuse(rel, what, "text would be removed");

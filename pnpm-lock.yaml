@@ -106,6 +106,9 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.1
+      '@verifyscript/core':
+        specifier: 0.0.24
+        version: 0.0.24
       eslint:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -124,6 +127,9 @@ importers:
       typescript-eslint:
         specifier: ^8.66.0
         version: 8.66.0(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
+      verifyscript:
+        specifier: 0.0.24
+        version: 0.0.24
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@22.20.1)(vite@6.4.6(@types/node@22.20.1)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
@@ -512,6 +518,14 @@ packages:
   '@better-fetch/fetch@1.3.3':
     resolution: {integrity: sha512-U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg==}
 
+  '@clidoc/core@1.1.3':
+    resolution: {integrity: sha512-W0UVJUvCti7/KUQnHyCLbDDkfko4FzZMzdNPxO2U/+nkyKKwvADlRIOvv5MGIZPMhTp+Y2E+wkHLEcZ86EAlnQ==}
+    engines: {node: '>=22'}
+
+  '@clidoc/yargs@1.1.3':
+    resolution: {integrity: sha512-nDcPV5M3VjbmadfG2l84ZSCRQx5fx8Qs8AaH5/RFspRgEe0+eSJ8qqmykl9Rik/NUSNU4RtaSNtoTvCe7g1aJg==}
+    engines: {node: '>=22'}
+
   '@cloudflare/kv-asset-handler@0.4.2':
     resolution: {integrity: sha512-SIOD2DxrRRwQ+jgzlXCqoEFiKOFqaPjhnNTGKXSRLvp1HiOvapLaFG2kEr9dYQTYe8rKrd9uvDUzmAITeNyaHQ==}
     engines: {node: '>=18.0.0'}
@@ -842,6 +856,10 @@ packages:
 
   '@eslint-community/regexpp@4.12.2':
     resolution: {integrity: sha512-EriSTlt5OC9/7SXkRSCAhfSxxoSUgBm33OH+IkwbdpgoqsSsUg7y3uh+IICI/Qg4BBWr3U2i39RpmycbxMq4ew==}
+    engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
+
+  '@eslint-community/regexpp@4.12.4':
+    resolution: {integrity: sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
 
   '@eslint/config-array@0.21.2':
@@ -1638,6 +1656,14 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
+  '@verifyscript/core@0.0.24':
+    resolution: {integrity: sha512-wAw9pCtoBa9yHR5hXHkqg4Blve6pCSrsm0Fd7s3mSqaiO39TX+7AvPtkXPNv5xWdEDVa2CMRfx1BsLKpEbnYDw==}
+    engines: {node: '>=22.12'}
+
+  '@verifyscript/ir@0.0.24':
+    resolution: {integrity: sha512-ZMDhzKMH09GzP5nr1Vw4LwYTsTRUwpeY/LdEjtc/0B3JRtRnh9lCu/m1SYS9EbMXb9buvidYdLpHPaeCMQ0xeQ==}
+    engines: {node: '>=22.12'}
+
   '@vinxi/listhen@1.5.6':
     resolution: {integrity: sha512-WSN1z931BtasZJlgPp704zJFnQFRg7yzSjkm3MzAWQYe4uXFXlFr1hc5Ac2zae5/HDOz5x1/zDM5Cb54vTCnWw==}
     hasBin: true
@@ -1788,6 +1814,9 @@ packages:
   astring@1.9.0:
     resolution: {integrity: sha512-LElXdjswlqjWrPpJFg1Fx4wpkOCxj1TDHlSV4PlaRxHGWko024xICaa97ZkMfs6DRKlCguiAI+rbXv5GWwXIkg==}
     hasBin: true
+
+  async-mutex@0.3.2:
+    resolution: {integrity: sha512-HuTK7E7MT7jZEh1P9GtRW9+aTWiDWWi9InbZ5hjxrnRa39KS4BW04+xLBhYNS2aXhHUIKZSw3gj4Pn1pj+qGAA==}
 
   async-sema@3.1.1:
     resolution: {integrity: sha512-tLRNUXati5MFePdAk8dw7Qt7DpxPB60ofAgn8WRhW6a2rcimZnYBP9oxHiv0OHy+Wz7kPMG+t4LGdt31+4EmGg==}
@@ -3555,6 +3584,10 @@ packages:
     resolution: {integrity: sha512-DJnGAeenTdpMEH6uAJRK/uiyEIH9WVsUmoLwzudwGJUwZPp80PDBWPHXSAGNPwNvIXAbe7MSUB1zQFugFml66A==}
     engines: {node: '>=4'}
 
+  refa@0.12.1:
+    resolution: {integrity: sha512-J8rn6v4DBb2nnFqkqwy6/NnTYMcgLA+sLr0iIO41qpv0n+ngb7ksag2tMRl0inb1bbO/esUwzW1vbJi7K0sI0g==}
+    engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
+
   regex-recursion@5.1.1:
     resolution: {integrity: sha512-ae7SBCbzVNrIjgSbh7wMznPcQel1DNlDtzensnFxpiNpXt1U2ju/bHugH422r+4LAVS1FpW1YCwilmnNsjum9w==}
 
@@ -3989,6 +4022,11 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
+  typescript@6.0.3:
+    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
   ufo@1.6.4:
     resolution: {integrity: sha512-JFNbkD1Svwe0KvGi8GOeLcP4kAWQ609twvCdcHxq1oSL8svv39ZuSvajcD8B+5D0eL4+s1Is2D/O6KN3qcTeRA==}
 
@@ -4192,6 +4230,11 @@ packages:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
 
+  verifyscript@0.0.24:
+    resolution: {integrity: sha512-s8ijliAESF7iRTW4st/+gltECMuCXS0lwGWB++ZsZ6TAPPlrrKxGdsdLqPBgs5hnSW8v1EDMF6P30GDinXPMlg==}
+    engines: {node: '>=22.12'}
+    hasBin: true
+
   verkit@0.5.0:
     resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
@@ -4376,6 +4419,12 @@ packages:
     engines: {node: '>= 14.6'}
     hasBin: true
 
+  yargs-file-commands@2.1.2:
+    resolution: {integrity: sha512-qEur7XeUt2F0UAuKsEaLu4WFx2h+EiCT8XJjNnpbK4MzhbSjO1JN8RRQItGK2MZnmKxVbY2mDs9EvD3LfzL7Sg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      yargs: ^18.0.0
+
   yargs-parser@22.0.0:
     resolution: {integrity: sha512-rwu/ClNdSMpkSrUb+d6BRsSkLUq1fmfsY6TOpYzTwvwkg1/NRG85KBy3kq++A8LKQwX6lsu+aWad+2khvuXrqw==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
@@ -4397,6 +4446,10 @@ packages:
 
   youch@4.1.1:
     resolution: {integrity: sha512-mxW3qiSnl+GRxXsaUMzv2Mbada1Y8CDltET9UxejDQe6DBYlSekghl5U5K0ReAikcHDi0G1vKZEmmo/NWAGKLA==}
+
+  z3-solver@5.5.0:
+    resolution: {integrity: sha512-veHTRw8nhnR/oTEUofs1w5/VlKSsyMTI0BVC4afAJPQXPJPTerZrru8uAtOmNRW8snSEdKiTKrAm3qWFhgbEFg==}
+    engines: {node: '>=16'}
 
   zip-stream@6.0.1:
     resolution: {integrity: sha512-zK7YHHz4ZXpW89AHXUPbQVGKI7uvkd3hzusTdotCg1UxyaVtg0zFJSTfW/Dq5f7OBBVnq6cZIaC8Ti4hb6dtCA==}
@@ -4854,6 +4907,16 @@ snapshots:
 
   '@better-fetch/fetch@1.3.3': {}
 
+  '@clidoc/core@1.1.3':
+    dependencies:
+      ajv: 8.20.0
+      ajv-formats: 3.0.1(ajv@8.20.0)
+      yaml: 2.9.0
+
+  '@clidoc/yargs@1.1.3':
+    dependencies:
+      '@clidoc/core': 1.1.3
+
   '@cloudflare/kv-asset-handler@0.4.2': {}
 
   '@deno/shim-deno-test@0.5.0': {}
@@ -5025,6 +5088,8 @@ snapshots:
       eslint-visitor-keys: 3.4.3
 
   '@eslint-community/regexpp@4.12.2': {}
+
+  '@eslint-community/regexpp@4.12.4': {}
 
   '@eslint/config-array@0.21.2(supports-color@10.2.2)':
     dependencies:
@@ -5884,6 +5949,17 @@ snapshots:
       - rollup
       - supports-color
 
+  '@verifyscript/core@0.0.24':
+    dependencies:
+      '@verifyscript/ir': 0.0.24
+      typescript: 6.0.3
+
+  '@verifyscript/ir@0.0.24':
+    dependencies:
+      '@eslint-community/regexpp': 4.12.4
+      refa: 0.12.1
+      z3-solver: 5.5.0
+
   '@vinxi/listhen@1.5.6':
     dependencies:
       '@parcel/watcher': 2.6.0
@@ -6074,6 +6150,10 @@ snapshots:
       tslib: 2.8.1
 
   astring@1.9.0: {}
+
+  async-mutex@0.3.2:
+    dependencies:
+      tslib: 2.8.1
 
   async-sema@3.1.1: {}
 
@@ -7854,6 +7934,10 @@ snapshots:
     dependencies:
       redis-errors: 1.2.0
 
+  refa@0.12.1:
+    dependencies:
+      '@eslint-community/regexpp': 4.12.2
+
   regex-recursion@5.1.1:
     dependencies:
       regex: 5.1.1
@@ -8345,6 +8429,8 @@ snapshots:
 
   typescript@5.9.3: {}
 
+  typescript@6.0.3: {}
+
   ufo@1.6.4: {}
 
   ultrahtml@1.7.0: {}
@@ -8507,6 +8593,17 @@ snapshots:
   util-deprecate@1.0.2: {}
 
   vary@1.1.2: {}
+
+  verifyscript@0.0.24:
+    dependencies:
+      '@clidoc/core': 1.1.3
+      '@clidoc/yargs': 1.1.3
+      '@verifyscript/core': 0.0.24
+      jiti: 2.7.0
+      typescript: 6.0.3
+      yargs: 18.1.0
+      yargs-file-commands: 2.1.2(yargs@18.1.0)
+      zod: 4.6.7
 
   verkit@0.5.0: {}
 
@@ -8732,6 +8829,10 @@ snapshots:
 
   yaml@2.9.0: {}
 
+  yargs-file-commands@2.1.2(yargs@18.1.0):
+    dependencies:
+      yargs: 18.1.0
+
   yargs-parser@22.0.0: {}
 
   yargs@18.1.0:
@@ -8759,6 +8860,10 @@ snapshots:
       '@speed-highlight/core': 1.2.17
       cookie-es: 3.1.1
       youch-core: 0.3.3
+
+  z3-solver@5.5.0:
+    dependencies:
+      async-mutex: 0.3.2
 
   zip-stream@6.0.1:
     dependencies:

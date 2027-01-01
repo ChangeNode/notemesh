@@ -90,6 +90,18 @@ describe("assertSingleInsertion", () => {
     expect(() => assertSingleInsertion("N.md", "x", ["a", "b"], ["a"], 0, 2)).toThrow(/removed/);
   });
 
+  it("refuses an insertion that lands after its range, not only before it", () => {
+    // Found by proving the guard with VerifyScript (#76): with lo in place of
+    // max(lo, kMin), or without the upper bound hi, this insertion was
+    // accepted and every test still passed. A section append placed past the
+    // end of its section would have gone through.
+    expect(() => assertSingleInsertion("N.md", "x", ["a", "b", "c"], ["a", "b", "c", "NEW"], 0, 1)).toThrow(
+      /outside its target/,
+    );
+    // The same insertion inside the range is fine.
+    expect(() => assertSingleInsertion("N.md", "x", ["a", "b", "c"], ["a", "b", "c", "NEW"], 0, 3)).not.toThrow();
+  });
+
   it("works on text, character by character", () => {
     expect(() => assertSingleInsertion("N.md", "x", "abc\n", "abc\n\nmore\n", 4, 4)).not.toThrow();
     expect(() => assertSingleInsertion("N.md", "x", "abc\n", "abX\n\nmore\n", 4, 4)).toThrow();

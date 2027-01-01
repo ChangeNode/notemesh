@@ -1,6 +1,6 @@
 {
   "name": "notemesh",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Personal Obsidian vault MCP server — Railway template",
   "type": "module",
   "private": true,

@@ -17,7 +17,8 @@
     "lint:fix": "eslint src tests e2e scripts --fix",
     "test": "vitest run",
     "test:watch": "vitest",
-    "mutate": "stryker run"
+    "mutate": "stryker run",
+    "verify": "vsc check"
   },
   "dependencies": {
     "@better-auth/api-key": "1.7.32",
@@ -46,12 +47,14 @@
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.15.0",
+    "@verifyscript/core": "0.0.24",
     "eslint": "^9.39.5",
     "eslint-plugin-solid": "^0.14.5",
     "fast-check": "4.11.0",
     "globals": "^17.9.0",
     "typescript": "^5.8.0",
     "typescript-eslint": "^8.66.0",
+    "verifyscript": "0.0.24",
     "vitest": "^4.1.12"
   },
   "engines": {

@@ -363,7 +363,12 @@ describe("the session cookie and the scheme it is served over", () => {
       headers: { "Content-Type": "application/json", Origin: server.url },
       body: JSON.stringify({ email: "admin@example.com", password: "correct-horse-battery-staple" }),
     });
+    // The sign-in itself first, with what the server said: this once failed
+    // in a full run, and "no HttpOnly" alone did not say whether the sign-in
+    // had been refused, failed or answered without a cookie.
     const setCookie = res.headers.getSetCookie().join("; ");
+    expect(res.status, `${res.status} ${await res.clone().text()}`).toBe(200);
+    expect(setCookie, "the sign-in set no cookie").not.toBe("");
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/SameSite=Lax/i);
   });

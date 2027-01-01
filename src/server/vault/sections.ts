@@ -1,6 +1,8 @@
+import type { LineNo } from "./lines";
+import { assertLineDelta, assertOutsideUnchanged, assertSingleInsertion } from "./guard";
 import fs from "node:fs";
 import { parse as parseYaml } from "yaml";
-import { resolveNotePath, readVaultFile, toVaultRelative, VaultPathError } from "./paths";
+import { resolveNotePath, readVaultFile, toVaultRelative, VaultPathError, type VaultPath } from "./paths";
 import { writeVaultFile } from "./disk";
 import { extractStructure, splitFrontmatter, normalizeFrontmatter, LIST_ITEM } from "./markdown";
 import { assertWriteSize, blockLines, insertAtSectionEnd, insertAtSectionStart, type Section } from "./notes";
@@ -60,7 +62,7 @@ export interface DocumentMap {
 }
 
 interface Doc {
-  abs: string;
+  abs: VaultPath;
   rel: string;
   content: string;
   eol: string;
@@ -249,7 +251,7 @@ function describeHeading(h: MapHeading): string {
  * picks one outright. A path matches the end of a heading's chain, so a
  * note's title heading need not be spelled out.
  */
-function findHeading(doc: Doc, target: string, line?: number): MapHeading {
+function findHeading(doc: Doc, target: string, line?: LineNo): MapHeading {
   const wanted = target.trim().replace(/^#{1,6}\s+/, "");
   if (wanted === "") throw new VaultPathError("Heading must not be empty");
   const { headings } = doc;
@@ -351,21 +353,27 @@ function contentFor(op: SectionOperation, content: string | undefined): string {
   return content;
 }
 
-function editHeading(doc: Doc, target: string, op: SectionOperation, content: string, line?: number) {
+function editHeading(doc: Doc, target: string, op: SectionOperation, content: string, line?: LineNo) {
   const h = findHeading(doc, target, line);
   const sec = section(h);
   const lines = doc.lines;
   const hasNext = sec.endIdx + 1 < lines.length;
   let next: string[];
-  if (op === "append") next = insertAtSectionEnd(lines, sec, content);
-  else if (op === "prepend") next = insertAtSectionStart(lines, sec, content);
-  else if (op === "replace") {
+  if (op === "append") {
+    next = insertAtSectionEnd(lines, sec, content);
+    assertSingleInsertion(doc.rel, "section append", lines, next, sec.headingIdx + 1, sec.endIdx + 1);
+  } else if (op === "prepend") {
+    next = insertAtSectionStart(lines, sec, content);
+    assertSingleInsertion(doc.rel, "section prepend", lines, next, sec.headingIdx + 1, sec.headingIdx + 1);
+  } else if (op === "replace") {
     const body = content.trim() === "" ? [] : ["", ...blockLines(content)];
     // Keep what separated the section from the next heading, or the note's final newline.
     if (hasNext || doc.content.endsWith("\n")) body.push("");
     next = [...lines.slice(0, sec.headingIdx + 1), ...body, ...lines.slice(sec.endIdx + 1)];
+    assertOutsideUnchanged(doc.rel, "section replace", lines, next, sec.headingIdx + 1, sec.endIdx + 1);
   } else {
     next = tidy([...lines.slice(0, sec.headingIdx), ...lines.slice(sec.endIdx + 1)], sec.headingIdx);
+    assertOutsideUnchanged(doc.rel, "section delete", lines, next, sec.headingIdx, sec.endIdx + 1, { tidy: true });
   }
   return { lines: next, target: [...h.parents, h.text].join(" > "), line: op === "delete" ? undefined : h.line };
 }
@@ -396,17 +404,21 @@ function editBlock(doc: Doc, target: string, op: SectionOperation, content: stri
       }
       next = [...lines.slice(0, b.start), ...add, ...lines.slice(b.end + 1)];
     }
+    assertOutsideUnchanged(doc.rel, "block replace", lines, next, first, last + 1);
   } else if (op === "append") {
     // A list item takes its neighbours as siblings, with no blank line between.
     const insert = tight ? add : ["", ...add];
     if (!tight && last + 1 < lines.length && !blank(lines[last + 1])) insert.push("");
     next = [...lines.slice(0, last + 1), ...insert, ...lines.slice(last + 1)];
+    assertSingleInsertion(doc.rel, "block append", lines, next, last + 1, last + 1);
   } else if (op === "prepend") {
     const insert = tight ? add : [...add, ""];
     if (!tight && first > 0 && !blank(lines[first - 1])) insert.unshift("");
     next = [...lines.slice(0, first), ...insert, ...lines.slice(first)];
+    assertSingleInsertion(doc.rel, "block prepend", lines, next, first, first);
   } else {
     next = tidy([...lines.slice(0, first), ...lines.slice(last + 1)], first);
+    assertOutsideUnchanged(doc.rel, "block delete", lines, next, first, last + 1, { tidy: true });
     line = undefined;
   }
   return { lines: next, target: `^${b.id}`, line };
@@ -462,7 +474,7 @@ export function editSection(
   target: string,
   op: SectionOperation,
   content?: string,
-  opts: { line?: number } = {},
+  opts: { line?: LineNo } = {},
 ): SectionEdit {
   if (opts.line !== undefined && targetType !== "heading") {
     throw new VaultPathError("line chooses between headings with the same text; it does not apply to a block or a property");
@@ -502,7 +514,7 @@ export interface TableTarget {
   /** The table this block id names. */
   block?: string;
   /** The table that contains this line. */
-  line?: number;
+  line?: LineNo;
 }
 
 function findTable(doc: Doc, t: TableTarget): MapTable {
@@ -626,6 +638,10 @@ export function editTable(
     lines.splice(at, count);
     rowCount -= count;
   }
+  // Only data rows move: the header, the delimiter and every line around the
+  // table stay, and the row count changes by exactly what was asked.
+  assertOutsideUnchanged(doc.rel, `table ${op}`, doc.lines, lines, first, table.endLine);
+  assertLineDelta(doc.rel, `table ${op}`, doc.lines, lines, rowCount - table.rowCount);
   const version = write(doc, lines);
   return { path: doc.rel, line: table.line, endLine: table.line + 1 + rowCount, rowCount, version };
 }

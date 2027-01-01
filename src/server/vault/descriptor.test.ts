@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// The low-level layer is fed crafted paths on purpose here: these tests are
+// the second lock, behind resolveNotePath.
+import type { VaultPath } from "./paths";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,12 +39,12 @@ const linux = process.platform === "linux";
 describe("a descriptor that landed outside the vault", () => {
   it.skipIf(!linux)("is refused for reading", async () => {
     const { openNoFollow } = await import("./paths");
-    expect(() => openNoFollow(path.join(vault, "link", "secret.md"))).toThrow(/Symlinks are not accessible/);
+    expect(() => openNoFollow((path.join(vault, "link", "secret.md") as VaultPath))).toThrow(/Symlinks are not accessible/);
   });
 
   it.skipIf(!linux)("is refused for writing, and nothing lands outside", async () => {
     const { writeVaultFile } = await import("./disk");
-    expect(() => writeVaultFile(path.join(vault, "link", "new.md"), "payload")).toThrow(/Symlinks are not accessible/);
+    expect(() => writeVaultFile((path.join(vault, "link", "new.md") as VaultPath), "payload")).toThrow(/Symlinks are not accessible/);
     expect(fs.readdirSync(outside)).toEqual(["secret.md"]);
     expect(fs.readFileSync(path.join(outside, "secret.md"), "utf8")).toBe("SECRET\n");
   });
@@ -49,7 +52,7 @@ describe("a descriptor that landed outside the vault", () => {
   it("a descriptor inside the vault passes, on every platform", async () => {
     fs.writeFileSync(path.join(vault, "ok.md"), "fine\n");
     const { openNoFollow, assertDescriptorInVault } = await import("./paths");
-    const fd = openNoFollow(path.join(vault, "ok.md"));
+    const fd = openNoFollow((path.join(vault, "ok.md") as VaultPath));
     expect(() => assertDescriptorInVault(fd)).not.toThrow();
     fs.closeSync(fd);
   });

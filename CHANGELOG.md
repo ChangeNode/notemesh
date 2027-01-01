@@ -44,6 +44,29 @@ Two labels appear inside entries:
 If a release is quiet, that is the information. The intent is that the rare
 entry needing your attention cannot get lost among routine ones.
 
+## Unreleased
+
+**Taking this update:** redeploy. Nothing else.
+
+### Fixed
+
+- **Removing a note's last property no longer turns part of its body into
+  properties.** When the body itself opened with a `---` block — a horizontal
+  rule above a few lines and another rule, say — removing the last property
+  wrote the body bare, and that block was then read as the note's
+  frontmatter. An empty frontmatter block now stays in front of such a body.
+
+### Changed
+
+- **Every structured edit checks itself before it writes** (#76). `edit_section`,
+  `edit_table`, appending and prepending (to a note, a heading or a daily
+  note), `toggle_task`, `set_property` and `remove_property` now compare the
+  note before and after, and refuse to write if anything outside what was
+  asked would change: lines around a section or block, the rows around a
+  table, any line but the task's checkbox, or a note's body for a property
+  edit. A refusal says so, writes nothing, and is logged as `edit.refused`.
+  Correct edits are unaffected; the first bug this caught is the one above.
+
 ## 1.4.2 — 2026-12-29
 
 **Taking this update:** redeploy. Nothing else.

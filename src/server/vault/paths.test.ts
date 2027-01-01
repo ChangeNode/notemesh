@@ -1,4 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
+// The low-level layer is fed crafted paths on purpose here: these tests are
+// the second lock, behind resolveNotePath.
+import type { VaultPath } from "./paths";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -40,31 +43,31 @@ const POINTER =
 
 describe("isLfsPointer", () => {
   it("recognises a pointer standing in for an attachment", () => {
-    expect(isLfsPointer(file("photo.png", POINTER))).toBe(true);
+    expect(isLfsPointer((file("photo.png", POINTER) as VaultPath))).toBe(true);
   });
 
   it("recognises a pointer standing in for a note", () => {
-    expect(isLfsPointer(file("big.md", POINTER))).toBe(true);
+    expect(isLfsPointer((file("big.md", POINTER) as VaultPath))).toBe(true);
   });
 
   it("does not fire on ordinary markdown", () => {
-    expect(isLfsPointer(file("note.md", "# Note\n\nSome prose about versioning.\n"))).toBe(false);
+    expect(isLfsPointer((file("note.md", "# Note\n\nSome prose about versioning.\n") as VaultPath))).toBe(false);
   });
 
   it("does not fire on a note that merely mentions git-lfs", () => {
     expect(
-      isLfsPointer(file("about.md", "# LFS\n\nSee version https://git-lfs.github.com/spec/v1\n")),
+      isLfsPointer((file("about.md", "# LFS\n\nSee version https://git-lfs.github.com/spec/v1\n") as VaultPath)),
     ).toBe(false);
   });
 
   it("does not fire on real binary content", () => {
-    expect(isLfsPointer(file("real.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff])))).toBe(
+    expect(isLfsPointer((file("real.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff])) as VaultPath))).toBe(
       false,
     );
   });
 
   it("returns false rather than throwing on a missing file", () => {
-    expect(isLfsPointer(path.join(dir, "nope.png"))).toBe(false);
+    expect(isLfsPointer((path.join(dir, "nope.png") as VaultPath))).toBe(false);
   });
 });
 
@@ -73,11 +76,11 @@ describe("why the guard is needed", () => {
     // This is the whole reason isLfsPointer exists. If this assertion ever
     // flips, the guard is redundant — but until then, without it a 131-byte
     // pointer would be base64-encoded and handed to a model as an image.
-    expect(isBinaryFile(file("photo.png", POINTER))).toBe(false);
+    expect(isBinaryFile((file("photo.png", POINTER) as VaultPath))).toBe(false);
   });
 
   it("real binaries are still detected by the sniff", () => {
-    expect(isBinaryFile(file("real.png", Buffer.from([0x89, 0x50, 0x00, 0x1a])))).toBe(true);
+    expect(isBinaryFile((file("real.png", Buffer.from([0x89, 0x50, 0x00, 0x1a])) as VaultPath))).toBe(true);
   });
 });
 

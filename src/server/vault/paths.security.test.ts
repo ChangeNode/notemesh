@@ -1,4 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+// The low-level layer is fed crafted paths on purpose here: these tests are
+// the second lock, behind resolveNotePath.
+import type { VaultPath } from "./paths";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -204,8 +207,8 @@ describe("readVaultFile binds the stat and the read to one descriptor", () => {
   it("refuses a symlink at the final path even when called directly", () => {
     const link = path.join(vault, "link.md");
     fs.symlinkSync(path.join(outside, "secret.txt"), link);
-    expect(() => readVaultFile(link)).toThrow(VaultPathError);
-    expect(() => readVaultFile(link)).toThrow(/Symlinks are not accessible/);
+    expect(() => readVaultFile((link as VaultPath))).toThrow(VaultPathError);
+    expect(() => readVaultFile((link as VaultPath))).toThrow(/Symlinks are not accessible/);
   });
 
   it("cannot be redirected by a symlink swapped in after the stat", () => {
@@ -221,7 +224,7 @@ describe("readVaultFile binds the stat and the read to one descriptor", () => {
     }) as typeof fs.fstatSync);
     try {
       // The descriptor still holds the original inode: the original content.
-      expect(readVaultFile(abs)).toBe("# Note\n");
+      expect(readVaultFile((abs as VaultPath))).toBe("# Note\n");
     } finally {
       spy.mockRestore();
     }
@@ -232,11 +235,11 @@ describe("readVaultFile binds the stat and the read to one descriptor", () => {
 
   it("still refuses binary content and an LFS pointer, now sniffed from the same descriptor", () => {
     fs.writeFileSync(path.join(vault, "bin.md"), Buffer.from([0x89, 0x50, 0x00, 0x1a]));
-    expect(() => readVaultFile(path.join(vault, "bin.md"))).toThrow(/binary attachment/);
+    expect(() => readVaultFile((path.join(vault, "bin.md") as VaultPath))).toThrow(/binary attachment/);
     fs.writeFileSync(
       path.join(vault, "lfs.md"),
       "version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12\n",
     );
-    expect(() => readVaultFile(path.join(vault, "lfs.md"))).toThrow(/Git LFS/);
+    expect(() => readVaultFile((path.join(vault, "lfs.md") as VaultPath))).toThrow(/Git LFS/);
   });
 });

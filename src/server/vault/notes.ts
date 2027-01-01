@@ -1,3 +1,5 @@
+import type { LineNo } from "./lines";
+import { assertSingleInsertion } from "./guard";
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "../env";
@@ -15,6 +17,7 @@ import {
   VaultPathError,
   MAX_INDEX_BYTES,
   MAX_WRITE_BYTES,
+  type VaultPath,
 } from "./paths";
 import { writeVaultFile } from "./disk";
 import { extractStructure, splitFrontmatter } from "./markdown";
@@ -138,7 +141,7 @@ const MIME_BY_EXT: Record<string, string> = {
  * The match is re-resolved through resolveNotePath so a hit is subject to the
  * same containment and traversal checks as a directly supplied path.
  */
-function resolveByFilename(requested: string): string {
+function resolveByFilename(requested: string): VaultPath {
   const wanted = path.basename(requested).toLowerCase();
   const matches = listAttachments()
     .map((a) => a.path)
@@ -183,7 +186,7 @@ export interface AttachmentMeta {
  * sniffs and (for callers that want them) the bytes all come from it. The
  * `read` handed to `fn` is valid only inside it.
  */
-function resolveAttachmentPath(notePath: string): string {
+function resolveAttachmentPath(notePath: string): VaultPath {
   const abs = resolveNotePath(notePath, { allowMissingExt: true });
   return fs.existsSync(abs) ? abs : resolveByFilename(notePath);
 }
@@ -439,7 +442,9 @@ export function appendToNote(notePath: string, content: string, opts: SectionOpt
     const eol = existing.includes("\r\n") ? "\r\n" : "\n";
     const lines = existing.split(/\r?\n/);
     const sec = findSection(existing, lines, opts.heading, toVaultRelative(abs));
-    const next = insertAtSectionEnd(lines, sec, content).join(eol);
+    const out = insertAtSectionEnd(lines, sec, content);
+    assertSingleInsertion(toVaultRelative(abs), "append", lines, out, sec.headingIdx + 1, sec.endIdx + 1);
+    const next = out.join(eol);
     assertWriteSize(next);
     writeVaultFile(abs, next);
     return toVaultRelative(abs);
@@ -455,6 +460,7 @@ export function appendToNote(notePath: string, content: string, opts: SectionOpt
     else sep = "\n\n";
   }
   const next = existing + sep + content + (content.endsWith("\n") ? "" : "\n");
+  assertSingleInsertion(toVaultRelative(abs), "append", existing, next, existing.length, existing.length);
   assertWriteSize(next);
   writeVaultFile(abs, next);
   return toVaultRelative(abs);
@@ -469,7 +475,9 @@ export function prependToNote(notePath: string, content: string, opts: SectionOp
     const eol = existing.includes("\r\n") ? "\r\n" : "\n";
     const lines = existing.split(/\r?\n/);
     const sec = findSection(existing, lines, opts.heading, toVaultRelative(abs));
-    const next = insertAtSectionStart(lines, sec, content).join(eol);
+    const out = insertAtSectionStart(lines, sec, content);
+    assertSingleInsertion(toVaultRelative(abs), "prepend", lines, out, sec.headingIdx + 1, sec.headingIdx + 1);
+    const next = out.join(eol);
     assertWriteSize(next);
     writeVaultFile(abs, next);
     return toVaultRelative(abs);
@@ -482,6 +490,8 @@ export function prependToNote(notePath: string, content: string, opts: SectionOp
   const next = fmMatch
     ? existing.slice(0, fmMatch[0].length) + block + existing.slice(fmMatch[0].length)
     : block + existing;
+  const at = fmMatch ? fmMatch[0].length : 0;
+  assertSingleInsertion(toVaultRelative(abs), "prepend", existing, next, at, at);
   assertWriteSize(next);
   writeVaultFile(abs, next);
   return toVaultRelative(abs);
@@ -497,7 +507,7 @@ export interface EditResult {
 
 export interface EditOptions {
   /** 1-based line where oldString is expected to start. */
-  line?: number;
+  line?: LineNo;
   /** Replace every occurrence rather than requiring exactly one. */
   replaceAll?: boolean;
 }
@@ -544,7 +554,7 @@ function checkEditArgs(oldString: string, newString: string, opts: EditOptions) 
 }
 
 interface EditSite {
-  abs: string;
+  abs: VaultPath;
   rel: string;
   content: string;
   /** oldString and newString as they apply to this file; see the CRLF note in locateEdit. */

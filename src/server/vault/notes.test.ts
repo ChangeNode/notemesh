@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { lineNo, optionalLineNo } from "./lines";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -622,27 +623,27 @@ describe("editNote", () => {
 
   it("uses line to choose between occurrences", () => {
     put("Note.md", "x\nfoo\ny\nfoo\n");
-    const res = editNote("Note.md", "foo", "bar", { line: 4 });
+    const res = editNote("Note.md", "foo", "bar", { line: lineNo(4) });
     expect(res.lines).toEqual([4]);
     expect(get("Note.md")).toBe("x\nfoo\ny\nbar\n");
   });
 
   it("refuses when line disagrees with the only occurrence, naming the real line", () => {
     put("Note.md", "x\nfoo\ny\n");
-    expect(() => editNote("Note.md", "foo", "bar", { line: 5 })).toThrow(/at line 2, not line 5/);
+    expect(() => editNote("Note.md", "foo", "bar", { line: lineNo(5) })).toThrow(/at line 2, not line 5/);
     expect(get("Note.md")).toBe("x\nfoo\ny\n");
   });
 
   it("refuses a line that holds none of several occurrences", () => {
     put("Note.md", "x\nfoo\ny\nfoo\n");
-    expect(() => editNote("Note.md", "foo", "bar", { line: 3 })).toThrow(/but not at line 3/);
+    expect(() => editNote("Note.md", "foo", "bar", { line: lineNo(3) })).toThrow(/but not at line 3/);
   });
 
   it("refuses a repeat on the same line and says to expand the text", () => {
     put("Note.md", "foo and foo\n");
-    expect(() => editNote("Note.md", "foo", "bar", { line: 1 })).toThrow(/2 times on line 1.*Expand oldString/);
+    expect(() => editNote("Note.md", "foo", "bar", { line: lineNo(1) })).toThrow(/2 times on line 1.*Expand oldString/);
     // Expanding it is exactly what works.
-    expect(editNote("Note.md", "and foo", "and bar", { line: 1 }).replaced).toBe(1);
+    expect(editNote("Note.md", "and foo", "and bar", { line: lineNo(1) }).replaced).toBe(1);
     expect(get("Note.md")).toBe("foo and bar\n");
   });
 
@@ -656,7 +657,7 @@ describe("editNote", () => {
 
   it("refuses line together with replaceAll", () => {
     put("Note.md", "foo\n");
-    expect(() => editNote("Note.md", "foo", "bar", { line: 1, replaceAll: true })).toThrow(/cannot be combined/);
+    expect(() => editNote("Note.md", "foo", "bar", { line: lineNo(1), replaceAll: true })).toThrow(/cannot be combined/);
   });
 
   it("refuses an empty or unchanged oldString", () => {
@@ -720,7 +721,7 @@ describe("previewEdit", () => {
   it("still throws on a wrong call", () => {
     put("Note.md", "foo\n");
     expect(() => previewEdit("Note.md", "foo", "foo")).toThrow(/identical/);
-    expect(() => previewEdit("Note.md", "foo", "bar", { line: 1, replaceAll: true })).toThrow(/cannot be combined/);
+    expect(() => previewEdit("Note.md", "foo", "bar", { line: lineNo(1), replaceAll: true })).toThrow(/cannot be combined/);
     expect(() => previewEdit("Missing.md", "foo", "bar")).toThrow(/not found/i);
   });
 
@@ -766,7 +767,8 @@ describe("previewEdit", () => {
     let refused = 0;
     let applied = 0;
     for (const [note, cases] of grid) {
-      for (const opts of cases) {
+      for (const raw of cases) {
+        const opts = { ...raw, line: optionalLineNo(raw.line) };
         put("Note.md", note);
         const p = previewEdit("Note.md", "foo", "qux", opts);
         const label = JSON.stringify(opts);

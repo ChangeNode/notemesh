@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import { resolveNotePath, readVaultFile, VaultPathError } from "./paths";
+import { resolveNotePath, readVaultFile, toVaultRelative, VaultPathError } from "./paths";
+import { assertBodyUnchanged } from "./guard";
 import { writeVaultFile } from "./disk";
 import { splitFrontmatter, joinFrontmatter } from "./markdown";
 import { db } from "../db";
@@ -69,7 +70,9 @@ export function setProperty(notePath: string, name: string, value: unknown): Pro
   ) {
     return { changed: false, properties: existing };
   }
-  writeVaultFile(p.abs, joinFrontmatter(p.body, data));
+  const next = joinFrontmatter(p.body, data);
+  assertBodyUnchanged(toVaultRelative(p.abs), "property edit", p.body, next);
+  writeVaultFile(p.abs, next);
   return { changed: true, properties: data };
 }
 
@@ -94,7 +97,14 @@ export function removeProperty(notePath: string, name: string): PropertyEdit {
     return { changed: false, properties: data };
   }
   delete data[name];
-  const next = Object.keys(data).length > 0 ? joinFrontmatter(p.body, data) : p.body.replace(/^\n+/, "");
+  // With the last property gone the block goes too, unless the body itself
+  // opens with ---: written bare, its first block would be read as the note's
+  // frontmatter and its lines would become properties. Then an empty block
+  // stays in front of it. (Found by the write guard, #76.)
+  const bare = p.body.replace(/^\n+/, "");
+  const next =
+    Object.keys(data).length > 0 ? joinFrontmatter(p.body, data) : /^---\r?\n/.test(bare) ? `---\n---\n${p.body}` : bare;
+  assertBodyUnchanged(toVaultRelative(p.abs), "property removal", p.body, next);
   writeVaultFile(p.abs, next);
   return { changed: true, properties: data };
 }

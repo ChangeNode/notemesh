@@ -1,3 +1,5 @@
+import { lineIndex, type LineNo } from "./lines";
+import { assertTaskToggle } from "./guard";
 import fs from "node:fs";
 import { countWords, stripCr } from "./text";
 import { extractStructure, splitFrontmatter } from "./markdown";
@@ -221,12 +223,13 @@ export function listTasks(filter: "all" | "todo" | "daily" = "all"): TaskItem[] 
   return rows.map((r) => ({ ...r, done: r.done === 1 }));
 }
 
-export function toggleTask(notePath: string, line: number): TaskItem {
+export function toggleTask(notePath: string, line: LineNo): TaskItem {
   const abs = resolveNotePath(notePath);
   if (!fs.existsSync(abs)) throw new VaultPathError(`Note not found: ${notePath}`);
   const lines = readVaultFile(abs).split("\n");
-  const idx = line - 1;
-  if (idx < 0 || idx >= lines.length) throw new VaultPathError(`Line ${line} is out of range`);
+  const before = [...lines];
+  const idx = lineIndex(line);
+  if (idx >= lines.length) throw new VaultPathError(`Line ${line} is out of range`);
   // Match without the carriage return, then put it back: joining with "\n"
   // preserves every other line's ending, and this one must not become the
   // exception — a single toggle would otherwise rewrite the whole file.
@@ -235,6 +238,7 @@ export function toggleTask(notePath: string, line: number): TaskItem {
   if (!m) throw new VaultPathError(`Line ${line} is not a task`);
   const nowDone = m[2] === " ";
   lines[idx] = m[1] + (nowDone ? "x" : " ") + m[3] + (hadCr ? "\r" : "");
+  assertTaskToggle(toVaultRelative(abs), before, lines, idx);
   writeVaultFile(abs, lines.join("\n"));
   const text = stripCr(lines[idx]).replace(/^\s*[-*+]\s+\[[ xX]\]\s+/, "");
   return { path: notePath, line, text, done: nowDone };

@@ -20,6 +20,7 @@ export default {
     "src/server/vault/markdown.ts",
     "src/server/vault/paths.ts",
     "src/server/vault/frontmatter.ts",
+    "src/server/vault/guard.ts",
   ],
   coverageAnalysis: "perTest",
   concurrency: 3,

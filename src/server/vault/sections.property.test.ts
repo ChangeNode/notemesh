@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it as vitestIt } from "vitest";
+import { lineNo } from "./lines";
 import fc from "fast-check";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { documentMap, editSection, editTable, readTable } from "./sections";
 import { blockLines, createNote } from "./notes";
+import { readProperties, removeProperty, setProperty } from "./frontmatter";
+import { splitFrontmatter } from "./markdown";
 import { resolveNotePath, VaultPathError } from "./paths";
 
 // Property tests (#76 step 3). Each states a rule about every note, not one
@@ -12,8 +15,12 @@ import { resolveNotePath, VaultPathError } from "./paths";
 // the smallest note that still fails. The rule that matters most to a user is
 // the first: an addressed edit changes its target and nothing else.
 
-// 100 cases per property by default; FC_NUM_RUNS=5000 for a deeper run.
-fc.configureGlobal({ numRuns: Number(process.env.FC_NUM_RUNS ?? 100) });
+// 100 cases per property by default; FC_NUM_RUNS=5000 for a deeper run, with
+// the time allowed per property scaled to match.
+const RUNS = Number(process.env.FC_NUM_RUNS ?? 100);
+fc.configureGlobal({ numRuns: RUNS });
+const TIMEOUT = Math.max(10_000, RUNS * 30);
+const it = (name: string, fn: () => void) => vitestIt(name, fn, TIMEOUT);
 
 let root: string;
 let vault: string;
@@ -129,7 +136,7 @@ describe("an addressed edit changes its target and nothing else", () => {
         const h = headings[pick % headings.length];
         const before = note.split("\n");
 
-        editSection("P.md", "heading", h.text, "replace", content, { line: h.line });
+        editSection("P.md", "heading", h.text, "replace", content, { line: lineNo(h.line) });
         const after = get("P.md").split("\n");
 
         const tail = before.length - h.endLine;
@@ -154,7 +161,7 @@ describe("an addressed edit changes its target and nothing else", () => {
           const h = headings[pick % headings.length];
           const before = note.split("\n");
 
-          editSection("P.md", "heading", h.text, op, op === "delete" ? undefined : content, { line: h.line });
+          editSection("P.md", "heading", h.text, op, op === "delete" ? undefined : content, { line: lineNo(h.line) });
           const after = nonBlank(get("P.md").split("\n"));
 
           const added = nonBlank(blockLines(content));
@@ -187,6 +194,54 @@ describe("an addressed edit changes its target and nothing else", () => {
         expect(after.slice(0, b.startLine - 1)).toEqual(before.slice(0, b.startLine - 1));
         expect(after.slice(after.length - tail)).toEqual(before.slice(b.endLine));
         expect(documentMap("P.md").blocks.filter((x) => x.id === b.id)).toHaveLength(1);
+      }),
+    );
+  });
+});
+
+describe("properties", () => {
+  // Bodies that open with ---, contain --- lines, or are empty: the shapes
+  // that can be mistaken for frontmatter once the block above them changes.
+  const bodyLine = fc.oneof(textLine, fc.constantFrom("---", "key: value", "", "# Heading"));
+  const bodyArb = fc.array(bodyLine, { maxLength: 6 }).map((ls) => (ls.length ? ls.join("\n") + "\n" : ""));
+  // A body that opens with a --- block of its own: valid YAML, so it would be
+  // read as frontmatter if nothing stood above it.
+  const leadingBlock = fc.constantFrom("---\n---\n", "---\nkey: value\n---\n", "---\n# not a heading here\n---\n");
+  const anyBody = fc.oneof(bodyArb, fc.tuple(leadingBlock, bodyArb).map(([a, b]) => a + b));
+  // Sometimes a frontmatter block on top, so that body sits under it: the
+  // shape that removing the last property broke.
+  const noteArb = fc
+    .tuple(fc.boolean(), anyBody)
+    .map(([fm, body]) => (fm ? "---\nstatus: start\n---\n" : "") + body);
+  const key = fc.constantFrom("status", "tags", "due", "a b");
+  const value = fc.oneof(fc.constantFrom("draft", "---", "x: y", "é"), fc.integer(), fc.array(fc.constantFrom("a", "b"), { maxLength: 3 }));
+  // Removals weighted up, so the last property often goes.
+  const opArb = fc.oneof(
+    { weight: 1, arbitrary: fc.record({ op: fc.constant("set" as const), key, value }) },
+    { weight: 2, arbitrary: fc.record({ op: fc.constant("remove" as const), key }) },
+  );
+
+  it("leave the body as it was, and the properties as the edits say", () => {
+    fc.assert(
+      fc.property(noteArb, fc.array(opArb, { minLength: 1, maxLength: 6 }), (content, ops) => {
+        // Generated text can itself open with a frontmatter block; then that
+        // block is the note's properties and the rest is its body.
+        const start = splitFrontmatter(content);
+        fc.pre(!start.invalid);
+        const body = start.body;
+        put("F.md", content);
+        const model: Record<string, unknown> = { ...start.data };
+        for (const o of ops) {
+          if (o.op === "set") {
+            setProperty("F.md", o.key, o.value);
+            model[o.key] = o.value;
+          } else {
+            removeProperty("F.md", o.key);
+            delete model[o.key];
+          }
+          expect(splitFrontmatter(get("F.md")).body.replace(/^\n+/, "")).toBe(body.replace(/^\n+/, ""));
+          expect(readProperties("F.md")).toEqual(model);
+        }
       }),
     );
   });

@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// The low-level layer is fed crafted paths on purpose here: these tests are
+// the second lock, behind resolveNotePath.
+import type { VaultPath } from "./paths";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -188,7 +191,7 @@ describe("headroom", () => {
       throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
     });
     const { writeVaultFile, isDiskFull } = await import("./disk");
-    expect(() => writeVaultFile(path.join(root, "vault", "a.md"), "x")).toThrow(/volume is full/);
+    expect(() => writeVaultFile((path.join(root, "vault", "a.md") as VaultPath), "x")).toThrow(/volume is full/);
     // SQLite's version of the same condition, as better-sqlite3 raises it.
     expect(isDiskFull(Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" }))).toBe(true);
     expect(isDiskFull(new Error("EACCES: permission denied"))).toBe(false);
@@ -201,7 +204,7 @@ describe("headroom", () => {
       throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
     });
     const { writeVaultFile } = await import("./disk");
-    expect(() => writeVaultFile(abs, "NEW")).toThrow(/volume is full/);
+    expect(() => writeVaultFile((abs as VaultPath), "NEW")).toThrow(/volume is full/);
     expect(fs.readFileSync(abs, "utf8")).toBe("OLD");
     expect(fs.readdirSync(path.join(root, "vault"))).toEqual(["a.md"]);
   });
@@ -213,7 +216,7 @@ describe("headroom", () => {
     const before = fs.statSync(abs).ino;
     const fsync = vi.spyOn(fs, "fsyncSync");
     const { writeVaultFile } = await import("./disk");
-    writeVaultFile(abs, "NEW");
+    writeVaultFile((abs as VaultPath), "NEW");
     expect(fs.readFileSync(abs, "utf8")).toBe("NEW");
     expect(fs.statSync(abs).mode & 0o777).toBe(0o600);
     expect(fs.statSync(abs).ino).not.toBe(before);
@@ -223,7 +226,7 @@ describe("headroom", () => {
     fsync.mockRestore();
     // A new note gets the usual mode.
     const fresh = path.join(root, "vault", "b.md");
-    writeVaultFile(fresh, "x");
+    writeVaultFile((fresh as VaultPath), "x");
     expect(fs.statSync(fresh).mode & 0o777).toBe(0o644 & ~process.umask());
   });
 
@@ -232,7 +235,7 @@ describe("headroom", () => {
     fs.writeFileSync(abs, "OLD");
     const fsync = vi.spyOn(fs, "fsyncSync");
     const { writeVaultFile } = await import("./disk");
-    writeVaultFile(abs, "NEW", { sync: false });
+    writeVaultFile((abs as VaultPath), "NEW", { sync: false });
     expect(fsync).not.toHaveBeenCalled();
     fsync.mockRestore();
     expect(fs.readFileSync(abs, "utf8")).toBe("NEW");
